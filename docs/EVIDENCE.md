@@ -59,3 +59,27 @@ What the off-chain precedent tells us: banks and payment systems already hold or
 
 Limits we state up front: most labels describe scam-token infrastructure, not accounts victims pay; only an estimated one to three thousand labelled accounts look like payment-receiving scam payees; the labels carry no dates.
 
+## Neighbours and the gap each leaves
+
+| Neighbour | What it does | Where | Gap compared with Flinch |
+|---|---|---|---|
+| Ctrl+ArcZ (https://github.com/0xFlydev/Ctrl-ArcZ) | Off-chain rule firewall (look-alike address, fresh address, zero-value bait) plus a contract where every send waits for a claim code and the sender can cancel until it is claimed | Arc testnet | Every send needs a code and two steps, even to trusted people. The risk rules run in the SDK, not on-chain, so a different client skips them. Not on Stellar |
+| OrbitClaim (https://github.com/naomi448/orbitclaim) | Payment links on native claimable balances; the sender can reclaim only after expiry | Stellar testnet | The recipient can claim at once, so a scammer simply claims. No recall before expiry, no scoring |
+| stellar-pay-core (https://github.com/Stellar-Payment-Infrastructure/stellar-pay-core) | Merchant payment state machine; payer reclaim after a delay if the operator never settled | Stellar testnet | Commerce escrow run by an operator; no person-to-person protection |
+| OpenZeppelin recipient guard (`stellar-contracts`, `policies/recipient_guard.rs`) | A smart-account policy that allows transfers only to a fixed list of up to 20 recipients | Stellar | Block or allow only; a hand-kept list; no hold, no recall, no learning |
+| Circle Refund Protocol (https://github.com/circlefin/refund-protocol) | Escrow with an arbiter who can refund the payer | EVM | Needs an arbiter; every payment is escrowed; the payer cannot recall alone |
+| Safe Delay Modifier (https://github.com/gnosisguild/zodiac-modifier-delay) | Queues transactions for a cooldown before they execute | EVM | Treasury timelock, same delay for every transaction, not scored, not person-to-person |
+| Argent | Guardians, daily limits, delay before a new address becomes trusted | Ethereum, Starknet | Once a payment leaves it cannot be recalled; fixed rules |
+| Wallet transaction scanning (Blockaid in LOBSTR and Freighter) | Warns or blocks before signing using a known-bad list | Stellar | Nothing can be undone after sending; a scam payee not yet on a list passes |
+
+## On-chain models elsewhere
+
+| Project | What it does | Gap compared with Flinch |
+|---|---|---|
+| an earlier project (https://github.com/example/an earlier project) | A binary neural network compiled into Solidity that gates swaps through a Uniswap v4 hook | Features are registered beforehand by one trusted publisher key rather than computed on-chain; the training data is synthetic and the training code is not public; no accuracy or baseline is reported. Our probe of their published weights: on 20,000 random inputs, a one-line amount-versus-balance rule agrees with 92% of confident decisions. Measured with `eth_estimateGas` on their Sepolia contract: about 3.18M gas per inference. Their published policy expired on 13 Dec 2026, after which guarded swaps revert |
+| Attestar (https://github.com/Attestar/attestar) | Runs small models off-chain and verifies a proof in a Soroban contract | Inference is off-chain; one commit; proving is in progress |
+| EZKL (https://github.com/zkonduit/ezkl) | Turns models into zk circuits with an EVM verifier | Inputs still come from whoever runs the prover; no Soroban verifier |
+| Orion (https://github.com/gizatechxyz/orion) | Provable inference in Cairo on Starknet | Archived |
+| evm-neural-network (https://github.com/duoxehyon/evm-neural-network) | A digit classifier running fully on the EVM | A demonstration; it does not decide anything of value |
+
+No project we found runs a model inside a Soroban contract and uses it to decide a payment. Searches: GitHub repository search for "neural network soroban", "machine learning soroban", "onchain inference soroban", "soroban ai", "soroban fraud", on 16 Dec 2026.
