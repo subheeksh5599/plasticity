@@ -83,3 +83,45 @@ Scam payments are payments the owner authorized, so signature checks and address
 
 Details: [DESIGN.md](docs/DESIGN.md).
 
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph User
+        direction LR
+        P[Passkey]
+    end
+    subgraph App["Web app"]
+        direction LR
+        W[Wallet screen<br/>score, reasons, pay or hold]
+        L[Held payments<br/>Pull back]
+    end
+    subgraph Chain["Stellar testnet"]
+        direction LR
+        A[Smart account<br/>context rules]
+        F[flinch-policy<br/>stats, model, decision]
+        H[flinch-hold<br/>deposit, recall, claim]
+        T[Token contract]
+    end
+    P --> W
+    W -->|score, read-only| F
+    W -->|transfer or deposit| A
+    A -->|__check_auth| F
+    H -->|record_matured| F
+    A --> T
+    A --> H
+    L -->|recall| H
+```
+
+The app crosses into the chain twice: a read-only score before you send, and the signed payment. The policy never calls out during authorization; it reads only its own storage, the payment's arguments and the ledger clock.
+
+## The payment loop, step by step
+
+1. The app asks the policy for a score (read-only simulation) and shows it with reasons.
+2. Low score: the app sends a direct transfer. The policy recomputes the score during authorization, allows it and updates your statistics.
+3. High score: the app sends the payment into the hold. A direct transfer at this score would be refused with `RequiresHold`.
+4. During the 24 hours, only you can recall it.
+5. After the window, anyone can release it to the payee. The hold tells the policy the payment matured, and that payee becomes trusted.
+
+The sequence diagram is in [DESIGN.md](docs/DESIGN.md#the-payment-loop).
+
