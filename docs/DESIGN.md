@@ -150,3 +150,49 @@ The account's client chooses which context rule authorizes each call, and a Defa
 | Model admin swaps in a permissive model | No admin can change a deployed model; moving to a new version is the owner's choice |
 | State expires and blocks payments | Every read extends TTL; nothing in the payment path has a deadline that can lapse |
 
+## Training data and the benchmark
+
+**Source.** Public ledger history read through Horizon, read-only, plus the public StellarExpert directory of accounts tagged malicious (17,744 at time of writing). No transaction is ever sent on mainnet. **Decision pending with the owner**: if reading public mainnet history is ruled out, the model has no real labels; we then ship the baseline rule as the decision and say so, rather than train on invented data.
+
+**Positives.** Non-dust payments into labelled payee accounts whose label names fraud, theft, phishing or a generic scam. Labels for token-minter and counterfeit-issuer infrastructure are excluded, because victims do not pay those accounts directly.
+
+**Negatives.** Payments to accounts tagged as exchanges, anchors or custodians, and payments within long two-way payer–payee histories.
+
+**Features.** For every payment, the same twelve features are computed from the paying account's own history up to that moment, exactly as the policy would have stored them. One Rust feature module is shared by the trainer (through Python bindings or a small CLI) and the contract, so the two cannot drift.
+
+**Split.** By time: train on the oldest months, test on the newest. Horizon keeps about 13 months of payment history.
+
+**Benchmark.** A hand-written baseline rule: hold if the payee is new and the amount is above three times typical, or if three or more new payees were paid in 24 hours. We report precision, recall and false-hold rate for both the rule and the network, at the same false-hold rate. If the network does not beat the rule, the README says so and the shipped policy uses the rule.
+
+**Honest limits.** The labels are weak (a community directory, not court findings), the window is about 13 months, and payment-receiving scam accounts are a minority of the labelled set. The numbers are reported as what they are.
+
+## Budget
+
+| Item | Figure | Source |
+|---|---|---|
+| Per-transaction CPU limit | 400,000,000 instructions | Read live from network config |
+| Per-transaction memory | 40 MiB | Read live |
+| Contract Wasm limit | 128 KiB | Read live |
+| Passkey signature check | about 3.1M instructions | Platform docs |
+| Model inference | target under 1M instructions | **day-one check**: measure with the SDK budget in tests |
+| Storage entries per payment | about 5 to 8 (weights are in Wasm; wallet stats, rings, payee record) | **day-one check** |
+
+## Platform traps we already know about
+
+- Simulating a transaction in recording mode skips `__check_auth`, so the policy's footprint and cost only appear when the signed entries are simulated again. The app re-simulates before submitting.
+- A policy that is removed with `remove_policy` leaves a rule that falls back to plain signer matching. We remove whole rules instead.
+- Counters update at authorization time, even if the authorized call later fails in the same transaction. The transaction is atomic, so a failed transaction rolls them back; an authorized but unexecuted entry does not. Signature expiry is kept short.
+- Floating point is rejected when a contract loads. Everything is integer.
+- The recipient allowlist policy and the newer SDK are on the library's main branch, not its latest release. We pin a commit and say which.
+
+## Day-one checks
+
+| Check | Passes when |
+|---|---|
+| Inference cost | A test with the SDK budget shows one score under 1M instructions |
+| Re-entry | A test confirms `enforce` gets everything it needs from its own storage, with no cross-contract call |
+| `execute` path | A direct `execute(token, transfer, ...)` from the wallet is refused or scored |
+| Rule bypass | A transfer authorized under every configured rule id hits the policy |
+| Contract vs account payee | The SDK exposes the address type, or f12 is dropped |
+| Dataset | At least 1,000 usable positive payments after filtering, with payer histories |
+| Model vs rule | The network beats the baseline rule at equal false-hold rate, or the rule ships |
