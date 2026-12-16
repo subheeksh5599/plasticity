@@ -125,3 +125,24 @@ The app crosses into the chain twice: a read-only score before you send, and the
 
 The sequence diagram is in [DESIGN.md](docs/DESIGN.md#the-payment-loop).
 
+## Where the guarantee is enforced
+
+| Guarantee | Module | Test |
+|---|---|---|
+| A risky payment cannot be sent directly | `flinch-policy` | planned |
+| Only the sender can recall, and only before release | `flinch-hold` | planned |
+| Released money goes only to the recorded payee | `flinch-hold` | planned |
+| Trust comes only from a matured payment above the trust floor | `flinch-policy`, `flinch-hold` | planned |
+| The caller cannot choose the model's inputs | `flinch-policy` | planned |
+| The contract and the trainer compute the same score | `flinch-model` | planned |
+
+## What the model measures
+
+Twelve features, all from the wallet's own storage, the payment's arguments and the ledger clock: whether the payee is new, how often you have paid them, whether they are trusted, the amount against your usual amount, the absolute amount, payments in the last hour, new payees in the last day, volume in the last day, time since your last payment, hour of day, wallet age, and whether the payee is a contract. The full table and encodings are in [DESIGN.md](docs/DESIGN.md#features-the-model-reads).
+
+## Where the model sits
+
+Inside the policy contract, compiled in as packed bits. One inference is a few thousand integer operations; the network allows 400 million instructions per transaction. The weights of a deployed policy cannot be changed by anyone. A new model is a new policy version that each wallet owner chooses to move to.
+
+The model ships only if it beats a plain rule on the same data. If it does not, the rule ships and this page says so. Method: [DESIGN.md](docs/DESIGN.md#training-data-and-the-benchmark).
+
