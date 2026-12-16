@@ -146,3 +146,25 @@ Inside the policy contract, compiled in as packed bits. One inference is a few t
 
 The model ships only if it beats a plain rule on the same data. If it does not, the rule ships and this page says so. Method: [DESIGN.md](docs/DESIGN.md#training-data-and-the-benchmark).
 
+## Who controls what
+
+| Party | Can | Cannot |
+|---|---|---|
+| You, with your passkey | Pay, hold, recall, pick how careful the wallet is | Remove the policy without your guardian and a delay |
+| The payee | Claim a held payment after release | Claim early or stop your recall |
+| Anyone | Release a matured payment (to the recorded payee only), read every score | Move money anywhere else |
+| The Flinch team | Publish new policy versions you may opt into | Change your policy, your wallet or held money. There is no admin key |
+
+## Attack → test
+
+| The abuse | The test that answers it |
+|---|---|
+| "Send it directly, not through the hold" | planned: direct transfer above the cutoff is refused |
+| Fake feature values from the caller | planned: no caller input can change the score |
+| Split one big payment into many small ones | planned: velocity features push the split payments into the hold |
+| Buy trust with one tiny matured payment | planned: dust below the trust floor does not make a payee trusted |
+| Rotate muxed ids to look new each time | planned: muxed payees count as their base address |
+| Move funds through an allowance | planned: `approve` refused except to the hold |
+| Authorize under a rule without the policy | planned: every token-capable rule runs the policy |
+| Call the token through the account's `execute` | planned: refused or scored |
+
