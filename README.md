@@ -26,3 +26,16 @@ HELD                  ≠  LOST
 TRUSTED               =  A PAYMENT THAT CLEARED
 ```
 
+## Live status
+
+| Surface | Status | The evidence |
+|---|---|---|
+| Inference crate | Not built | [Build step 2](docs/BUILD.md) |
+| Policy contract | Not built | [Build step 5](docs/BUILD.md) |
+| Hold contract | Not built | [Build step 4](docs/BUILD.md) |
+| Testnet deployment | None | [Build step 7](docs/BUILD.md) |
+| Web app | Not built | [Build step 8](docs/BUILD.md) |
+| Dataset and trained model | Not built | [Build steps 10 to 12](docs/BUILD.md) |
+| Platform limits | Read from the live network | [Evidence: platform facts](docs/EVIDENCE.md#platform-facts) |
+| Scam labels | 17,744 tagged accounts pulled from a public directory | [Evidence: scam labels](docs/EVIDENCE.md#scam-labels-on-stellar) |
+
