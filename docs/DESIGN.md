@@ -114,3 +114,39 @@ Each decision returns up to three reason codes: the features whose bits moved th
 - Trust floor: a payee becomes trusted only when a matured payment is at least the wallet's typical amount. One matured dust payment does not buy trust.
 - Built-in alternatives were checked and do not fit: native claimable balances cannot be created by a contract account, the token allowance is not custody, and the timelock example has no sender recall ([EVIDENCE.md](EVIDENCE.md#platform-facts)).
 
+## Making the check unavoidable
+
+The account's client chooses which context rule authorizes each call, and a Default rule matches everything. A rule without our policy would let a payment skip the model. The configuration below closes the paths we know about:
+
+1. The policy is installed on every rule that can match a token call: the Default rule and any rule targeting a token or the hold contract.
+2. Admin calls on the account itself (add or remove rules or policies, upgrade) live on a separate admin rule that needs the passkey plus a guardian and a delay. The everyday rule refuses self-admin calls and calls to the policy contract.
+3. `approve` is refused unless the spender is the hold contract. Otherwise a spender could later move funds with `transfer_from`, and the policy would never see the final payee. `burn` is refused on the everyday rule.
+4. The account's `execute` entry point would let the account call a token itself, and that inner call is never authorized through the policy. Either the policy decodes `execute` and applies the same rules to token targets, or the wallet uses an account build without that entry point. **Day-one check**: decide which one, with a test that a direct `execute(token, transfer, ...)` is refused.
+5. Functions on token contracts that the policy does not recognise are refused (default deny).
+
+## Who controls what
+
+| Party | Can | Cannot |
+|---|---|---|
+| Wallet owner (passkey, everyday rule) | Pay; pay through the hold; recall their own held payments; choose Careful, Normal or Relaxed | Remove the policy, change rules, or approve arbitrary spenders without the admin rule |
+| Wallet owner plus guardian (admin rule, with delay) | Move to a new policy version, change rules, add or remove signers | Change the weights of a deployed policy |
+| Payee | Receive instant payments; claim held payments after release | Claim before release; stop a sender's recall |
+| Anyone | Call `claim` after release (money still goes only to the recorded payee); read scores and events | Move money anywhere else |
+| Flinch team | Publish new policy versions that owners may opt into | Change a deployed policy, touch any wallet, or move held funds. There is no admin key in the policy or the hold |
+| Fee relayer | Pay network fees for the wallet | Change what is signed |
+
+## Threat model
+
+| Attack | Answer |
+|---|---|
+| Scammer talks the victim into "send it directly, not through the hold" | The wallet refuses a direct transfer above the cutoff. The app has no override button that skips the hold |
+| Caller supplies fake feature values | There is no feature input. Features come from storage, payment args and the ledger clock |
+| Split a large payment into many small ones | Hour and day rings count frequency and volume; f6, f7 and f8 rise with each piece |
+| Get trusted with one tiny matured payment | Trust floor: the matured amount must reach the wallet's typical payment |
+| Rotate muxed ids to look new each time | Muxed payees normalised to the base address |
+| Route through an allowance | `approve` refused except to the hold contract |
+| Use a rule without the policy | Policy on every token-capable rule; admin changes need a guardian and a delay |
+| Stolen passkey | The thief faces the same holds; the owner can recall from another device during the window. Removing the policy needs the guardian |
+| Model admin swaps in a permissive model | No admin can change a deployed model; moving to a new version is the owner's choice |
+| State expires and blocks payments | Every read extends TTL; nothing in the payment path has a deadline that can lapse |
+
