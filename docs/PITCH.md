@@ -2,7 +2,7 @@
 
 ## The idea in one line
 
-The first AI that runs inside a Stellar contract: a neural network compiled into the wallet itself, reading its inputs from the ledger, deciding real payments in the same transaction.
+An AI that runs inside a Stellar contract: a neural network compiled into the wallet itself, reading its inputs from the ledger, deciding real payments in the same transaction.
 
 ## Why that matters
 
@@ -55,7 +55,7 @@ People who send stablecoins to family and friends, and the wallets that serve th
 | Part | Out of | Projection | Why |
 |---|---|---|---|
 | Working product | 30 | 27 | Every piece is small and testable on testnet |
-| Innovation | 25 | 21 | The first neural network inside a Stellar contract, with inputs read only from chain state; holding risky first payments is old in banking |
+| Innovation | 25 | 21 | A neural network inside a Stellar contract, with inputs read only from chain state; holding risky first payments is old in banking |
 | Market fit | 25 | 18 | The loss is real and large, but there are no users yet |
 | Code quality | 20 | 18 | One inference implementation shared by the trainer and the contract, budget tests, adversarial tests |
 | **Total** | **100** | **84** | |
