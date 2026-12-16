@@ -62,3 +62,24 @@ Someone texts from a "new number" and asks for money today. You send it, and on 
 - [Documentation](#documentation)
 - [License](#license)
 
+## What Flinch is NOT
+
+- **Not a new idea in banking.** Banks already hold or cap first payments to new payees, and some countries force refunds for scam payments. Flinch claims the on-chain version only: the wallet enforces the hold, nobody operates it, and the decision is recomputable.
+- **Not a blocklist.** It does not look addresses up in a database. It reads how this payment compares with your own history.
+- **Not custody.** The hold contract has no admin and no upgrade path. Money in it can go only back to you or to the payee you chose.
+- **Not a warning.** A warning can be clicked through. A held payment cannot be sent directly, and there is no override button.
+
+## The problem I set out to solve
+
+Scam payments are payments the owner authorized, so signature checks and address blocklists do not stop them. On bank rails there is sometimes a way back. On a public chain a stablecoin payment is final the moment it lands. The full figures and sources are in [EVIDENCE.md](docs/EVIDENCE.md#the-problem-is-real).
+
+## What I am building
+
+- `flinch-policy`: a smart-account policy contract that runs on every token payment the wallet authorizes, keeps the wallet's statistics, runs the model and allows or refuses.
+- `flinch-model`: an integer-only binary neural network crate compiled into the policy, shared with the trainer so there is one implementation of inference.
+- `flinch-hold`: a 24-hour hold the sender can recall and anyone can release after the window.
+- A web app with a passkey wallet, the score and its reasons before you send, and a list of held payments with a Pull back button.
+- A trainer that builds a dataset from public ledger history, trains the network, and compares it with a plain rule.
+
+Details: [DESIGN.md](docs/DESIGN.md).
+
