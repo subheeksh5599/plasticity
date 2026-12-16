@@ -32,3 +32,17 @@ Checked on 16 December 2026.
 | Current SDK | `soroban-sdk` 30.0.0 | crates.io |
 | Wallet kit for policies | `smart-account-kit` 0.11.1 (built on the OpenZeppelin account); `passkey-kit` does not support context rules | npm; `stellar/passkey-kit` README |
 
+## The problem is real
+
+| Claim | Figure | Source |
+|---|---|---|
+| UK mandatory reimbursement for authorized push payment scams | In force 7 Oct 2024; cap £85,000 per claim | Payment Systems Regulator PS24/7: https://www.psr.org.uk/publications/policy-statements/ps247-faster-payments-app-scams-reimbursement-requirement-confirming-the-maximum-level-of-reimbursement |
+| UK push-payment scam losses, 2025 | £576.4m, 248,070 cases | **secondary**: https://www.fintechfutures.com/financial-crime-fraud-prevention/uk-payment-fraud-losses-top-1-28bn-in-2025-new-uk-finance-report-finds (the UK Finance report page did not render: **unverified** at source) |
+| Brazil's Pix special return mechanism | Created by Resolução BCB nº 103 (8 Jun 2021), live since 16 Nov 2021 | Banco Central do Brasil, Voto 7/2026: https://normativos.bcb.gov.br/Votos/BCB/20267/Voto_do_BC_7_2026.pdf ; Pix page https://www.bcb.gov.br/estabilidadefinanceira/pix |
+| Pix return mechanism version 2 | Resolução BCB nº 493 (28 Aug 2025); mandatory from 2 Feb 2026 | BCB Voto 7/2026 (above) |
+| Bank cooling period for new payees, India | ₹50,000 cap on a newly added beneficiary for the first 24 hours | HDFC Bank: https://www.hdfc.bank.in/security-measures/cooling-period |
+| Reversal windows proposed for tokens | ERC-20R, a reversal window of a few days decided by a judge process | Wang, Wang, Boneh (2022): https://arxiv.org/abs/2208.00543 |
+| Stellar wallets scan before signing | LOBSTR and Freighter run per-transaction security checks | Blockaid: https://blockaid.io/blog/stellar-bolsters-ecosystem-wide-security-with-blockaid |
+
+What the off-chain precedent tells us: banks and payment systems already hold or claw back risky first payments, by rule or by regulation. Flinch does not claim the idea. It claims the version where the hold is enforced by the wallet itself on a public chain, with no bank in the middle and a decision anyone can recompute.
+
