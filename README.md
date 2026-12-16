@@ -168,3 +168,26 @@ The model ships only if it beats a plain rule on the same data. If it does not, 
 | Authorize under a rule without the policy | planned: every token-capable rule runs the policy |
 | Call the token through the account's `execute` | planned: refused or scored |
 
+## Limitations
+
+- **Old idea outside crypto.** Holding first payments is standard in banking. The new part is where it runs.
+- **Weak labels.** Training labels come from a public community directory, and public history covers about 13 months.
+- **Holds cost time.** A first payment to a real new person waits a day, unless you pick the relaxed setting.
+- **Testnet only.**
+
+## Build plan
+
+The first cut runs contracts, wallet and the hold on testnet with a plain rule. The final version swaps in the trained network if it wins. Step by step, with acceptance criteria: [BUILD.md](docs/BUILD.md).
+
+## Documentation
+
+| File | What it holds |
+|---|---|
+| [docs/PITCH.md](docs/PITCH.md) | The full pitch: problem, mechanism, demo, score, limits, day-one checks |
+| [docs/DESIGN.md](docs/DESIGN.md) | Contracts, features, model, hold, bypass closures, threat model, training and benchmark |
+| [docs/BUILD.md](docs/BUILD.md) | Build steps, each with what ships and when it is accepted |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source; the neighbours and the gap each leaves |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
