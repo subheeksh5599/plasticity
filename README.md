@@ -39,3 +39,26 @@ TRUSTED               =  A PAYMENT THAT CLEARED
 | Platform limits | Read from the live network | [Evidence: platform facts](docs/EVIDENCE.md#platform-facts) |
 | Scam labels | 17,744 tagged accounts pulled from a public directory | [Evidence: scam labels](docs/EVIDENCE.md#scam-labels-on-stellar) |
 
+## The 20-second pitch
+
+Someone texts from a "new number" and asks for money today. You send it, and on a blockchain that payment is final. Wallets warn you before you sign, from lists of known bad addresses; a new scam address is on no list. Flinch moves the check into the wallet and past the signature: the wallet's own contract scores the payment from your history, and if it looks wrong it refuses to send it straight away. It holds it for 24 hours instead, and the Pull back button works until then. No server decides, no operator can touch the money, and anyone can recompute the verdict from public state.
+
+## Table of contents
+
+- [Live status](#live-status)
+- [The 20-second pitch](#the-20-second-pitch)
+- [What Flinch is NOT](#what-flinch-is-not)
+- [The problem I set out to solve](#the-problem-i-set-out-to-solve)
+- [What I am building](#what-i-am-building)
+- [Architecture](#architecture)
+- [The payment loop, step by step](#the-payment-loop-step-by-step)
+- [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
+- [What the model measures](#what-the-model-measures)
+- [Where the model sits](#where-the-model-sits)
+- [Who controls what](#who-controls-what)
+- [Attack → test](#attack--test)
+- [Limitations](#limitations)
+- [Build plan](#build-plan)
+- [Documentation](#documentation)
+- [License](#license)
+
