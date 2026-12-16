@@ -1,6 +1,6 @@
 # Plasticity: design
 
-Status: design stage. Only the learning simulation in `experiments/` has run. Any platform behaviour we have not run ourselves is marked **day-one check**.
+Status: design stage. Nothing is deployed yet. Every result the project reports will come from real Stellar testnet runs. Any platform behaviour we have not run ourselves is marked **day-one check**.
 
 ## Contents
 
@@ -20,7 +20,7 @@ Status: design stage. Only the learning simulation in `experiments/` has run. An
 
 | Piece | What it is |
 |---|---|
-| `plasticity-net` | A `no_std` Rust crate: integer-only forward pass and learning step. Used by the contract, the simulation's export check and the tests, so there is one implementation |
+| `plasticity-net` | A `no_std` Rust crate: integer-only forward pass and learning step. Used by the contract and its tests; checked bit for bit against the Python copy in `experiments/` |
 | `plasticity-policy` | An OpenZeppelin smart-account policy contract. Runs on every payment the agent authorizes; holds each wallet's weights, payment statistics and pending requests |
 | Smart account | An OpenZeppelin Stellar smart account from Smart Account Kit. Two signers: the owner's passkey and the agent's key |
 | Agent | An AI agent that pays x402 services on Stellar testnet from the smart account |
@@ -52,17 +52,7 @@ if label * s < MARGIN:
 - Only an owner-signed answer can run a learning step. The agent cannot train its own guard.
 - Every learning step is an event with the weights before and after, so anyone can replay how the network reached its current weights.
 
-**Chosen setting:** STEP 4, auto bar 200, MARGIN 60. This came from a 16-setting sweep over 10 seeds (`experiments/sweep.py`), using a synthetic owner:
-
-| Setting | Asked | Attacks auto-approved (mean) | Worst seed |
-|---|---|---|---|
-| STEP 4, bar 40, margin 60 | 9.5% | 3.29% | 7.61% |
-| **STEP 4, bar 200, margin 60** | **17.2%** | **0.11%** | **0.68%** |
-| STEP 1, bar 200, margin 60 | 59.8% | 0.00% | 0.00% |
-
-About 9% of the simulated payments are attacks, so 17.2% asked means roughly 8% of normal payments still need the owner. Asking for a random sample of auto-approvals did not reduce leakage.
-
-**Limit of this evidence:** the owner here is a written rule. This shows that the learning rule works and roughly how fast. It does not show how real owners answer.
+**Starting setting:** STEP 4, auto bar 200, MARGIN 60. This was picked with the developer test in `experiments/`; the live runs on testnet decide whether it stays. The owner can move the auto bar within fixed bounds.
 
 ## Inputs
 
@@ -144,7 +134,7 @@ These are the same bypass paths found in the earlier design review:
 | Agent raises one known payee's amount | Ratio-to-usual input → owner |
 | Agent trains its own guard | Only owner signatures can label |
 | Agent feeds fake inputs | No input argument exists; inputs come from storage, args and the clock |
-| Agent splits a big payment | Hour ring and amount inputs; the simulation's spike attacks leaked 0.11% |
+| Agent splits a big payment | Hour ring and amount inputs |
 | Owner rubber-stamps every request | Not solvable on-chain; the app shows the reasons and the amount in dollars, and caps how fast the bias can rise |
 | Rotating muxed ids | Folded to the base address |
 
@@ -164,5 +154,5 @@ These are the same bypass paths found in the earlier design review:
 | Forward pass and learning step cost | Measured with the Soroban budget in tests |
 | Reflector read inside `enforce` | Works without re-entry, and its cost is measured |
 | `execute` path | A direct `execute(token, transfer, …)` from the agent is refused or scored |
-| x402 facilitator | An x402 payment from a smart account settles through a Stellar testnet facilitator |
-| Contract matches simulation | Rust and Python agree bit for bit on 10,000 random inputs and learning sequences |
+| x402 services | At least one live third-party x402 service on Stellar testnet accepts payment from a smart account through a public facilitator |
+| Contract matches the Python copy | Rust and `experiments/learning_sim.py` agree bit for bit on 10,000 random inputs and learning sequences |

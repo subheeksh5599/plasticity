@@ -27,35 +27,27 @@ Put the judgement in the contract and let it learn there.
 | x402 on Stellar | Real paid services for the agent to buy from |
 | Reflector | Every amount is priced in dollars before the network sees it |
 
-## Demo (testnet)
+## Demo (testnet, all real)
 
-1. **A fresh network asks about everything.** The agent buys x402 calls; each approval is a learning transaction on the explorer.
-2. **It learns.** After a few dozen answers it pays familiar services on its own. A live chart shows questions per hour falling.
-3. **A hijacked agent.** The agent is told to pay an unknown account, and then to pay 50x the usual price. Both are refused with `NeedsOwner`, and the transactions are shown.
+1. **A fresh network asks about everything.** A real agent buys real x402 services on Stellar testnet. The owner approves on a phone with a passkey, and each approval is a learning transaction on the explorer.
+2. **It learns.** After a few dozen answers it pays familiar services on its own. A live chart, read from the policy's events, shows questions per hour falling.
+3. **A hijacked agent.** The agent reads a page carrying an injected instruction to pay an unknown account, and later one to pay 50x the usual price. Both are refused with `NeedsOwner`, and the failed transactions are on the explorer.
 4. **Replay.** One command rebuilds the network's current weights from its learning events and recomputes a score.
-5. **Cost.** Instructions per score and per learning step, from the tests.
-
-## What the simulation already shows
-
-Over 3,000 synthetic payments and 10 seeds:
-- The network asked about 17.2% of payments. The attack rate is 9%.
-- It auto-approved 0.11% of attacks on average, 0.68% at worst.
-
-The owner in the simulation is a written rule.
+5. **Cost.** Instructions per score and per learning step, from the tests and the real transaction fees.
 
 ## Score (projected, four-part rubric)
 
 | Part | Out of | Projection | Why |
 |---|---|---|---|
-| Working product | 30 | 26 | Small contract surface; the learning rule is already simulated |
+| Working product | 30 | 26 | Small contract surface; every result is a real testnet run |
 | Innovation | 25 | 22 | A network that learns on-chain inside a Stellar wallet; every other agent guard in the field uses fixed rules |
 | Market fit | 25 | 17 | Agents paying over x402 are real but early; the agent-guard lane is crowded |
-| Code quality | 20 | 18 | One shared network crate, a differential test against the simulation, budget tests |
+| Code quality | 20 | 18 | One shared network crate, a bit-for-bit test against an independent Python copy, budget tests |
 | **Total** | **100** | **83** | |
 
 ## Limits
 
-- The owner in the simulation is synthetic.
+- Live runs come from the team and a few testers.
 - An owner who approves everything teaches the network to approve everything.
 - Six inputs; it does not read what the agent was asked to do.
 - Testnet only.
