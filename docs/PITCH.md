@@ -1,6 +1,14 @@
 # Flinch: pitch
 
-## The problem
+## The idea in one line
+
+The first AI that runs inside a Stellar contract: a neural network compiled into the wallet itself, reading its inputs from the ledger, deciding real payments in the same transaction.
+
+## Why that matters
+
+Almost every "AI agent" on a blockchain today is a model on a server holding a key. Whoever runs the server decides, and whoever feeds it decides what it sees. The few networks that have run inside contracts on other chains judged inputs a trusted party typed in. Flinch's network reads only on-chain state (the wallet's own history, the payment's arguments, the ledger clock), so no caller and no operator can change its picture of the world. Anyone can rerun the same forward pass and get the same answer.
+
+## The problem it solves first
 
 A scam payment is a payment the owner authorized. Someone texts from a "new number", says they are your son and need money today, and you send it. On a bank rail there is sometimes a way back: banks hold first payments to new payees, and some countries now force refunds. On a blockchain there is none. A stablecoin payment is final the moment it lands, and every wallet that warns you does so before you sign, from a list of addresses already known to be bad. A fresh scam address is on no list.
 
@@ -47,7 +55,7 @@ People who send stablecoins to family and friends, and the wallets that serve th
 | Part | Out of | Projection | Why |
 |---|---|---|---|
 | Working product | 30 | 27 | Every piece is small and testable on testnet |
-| Innovation | 25 | 21 | A model deciding inside a Stellar wallet's authorization is new for Stellar; holding risky first payments is old in banking |
+| Innovation | 25 | 21 | The first neural network inside a Stellar contract, with inputs read only from chain state; holding risky first payments is old in banking |
 | Market fit | 25 | 18 | The loss is real and large, but there are no users yet |
 | Code quality | 20 | 18 | One inference implementation shared by the trainer and the contract, budget tests, adversarial tests |
 | **Total** | **100** | **84** | |

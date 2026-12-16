@@ -2,7 +2,7 @@
 
 # FLINCH
 
-### A Stellar wallet that flinches before a scam: a tiny neural network inside the wallet holds risky payments for 24 hours so you can pull them back.
+### The first AI that runs inside a Stellar wallet. A neural network on-chain decides, inside the payment's own authorization, whether your money goes now or waits 24 hours so you can pull it back.
 
 [![Status](https://img.shields.io/badge/status-design%20stage-f59e0b)](#live-status)
 [![Network](https://img.shields.io/badge/network-Stellar%20testnet-7c3aed)](docs/DESIGN.md)
@@ -18,12 +18,12 @@
 
 **Status: design stage. No code is written yet. Every row below says what is missing; nothing on this page describes a shipped product.**
 
-Flinch is a passkey wallet for stablecoins with a policy contract installed on it. Every payment you authorize passes through that policy. It keeps your own payment history in its storage and runs a small binary neural network over it, inside the authorization itself. Ordinary payments go straight through. A payment that looks like a scam (a new person, an unusual amount, a burst of new payees) cannot be sent directly: it has to wait 24 hours in a hold, and only you can pull it back during that time. A payee becomes trusted once a held payment to them clears without being recalled.
+Flinch puts a neural network inside a Stellar smart contract. It is not a server with a wallet, not a model run off-chain with a proof attached: the network's weights are compiled into the contract, and every forward pass runs on-chain inside the authorization of the payment it is judging. Nothing like it runs on Stellar today. Its job is to stop scam payments. It reads your own payment history from the contract's storage, scores the payment you are about to make, and decides. Ordinary payments go straight through. A payment that looks like a scam (a new person, an unusual amount, a burst of new payees) cannot be sent directly: it has to wait 24 hours in a hold, and only you can pull it back during that time. A payee becomes trusted once a held payment to them clears without being recalled.
 
 ```
-SCORED BY THE WALLET  ≠  SCORED BY A SERVER
-HELD                  ≠  LOST
-TRUSTED               =  A PAYMENT THAT CLEARED
+THE MODEL RUNS ON-CHAIN   ≠  A SERVER WITH A WALLET
+ITS INPUTS COME FROM STATE ≠  FROM WHOEVER CALLS IT
+HELD                       ≠  LOST
 ```
 
 ## Live status
@@ -41,7 +41,7 @@ TRUSTED               =  A PAYMENT THAT CLEARED
 
 ## The 20-second pitch
 
-Someone texts from a "new number" and asks for money today. You send it, and on a blockchain that payment is final. Wallets warn you before you sign, from lists of known bad addresses; a new scam address is on no list. Flinch moves the check into the wallet and past the signature: the wallet's own contract scores the payment from your history, and if it looks wrong it refuses to send it straight away. It holds it for 24 hours instead, and the Pull back button works until then. No server decides, no operator can touch the money, and anyone can recompute the verdict from public state.
+Almost every "AI agent" in crypto today is a model on a server holding a key. You trust the server. Flinch puts the model inside the chain: a binary neural network compiled into a Stellar contract, run on every payment, with inputs it reads from the ledger itself, so nobody can feed it a fake picture. Its first job is the oldest problem in payments. Someone texts from a "new number" and asks for money today; you send it, and on a blockchain that payment is final. The on-chain model scores it from your own history, and if it looks wrong the wallet refuses to send it straight away. It holds it for 24 hours instead, and the Pull back button works until then. No server decides, no operator can touch the money, and anyone can recompute the verdict from public state.
 
 ## Table of contents
 
@@ -64,6 +64,8 @@ Someone texts from a "new number" and asks for money today. You send it, and on 
 
 ## What Flinch is NOT
 
+- **Not the first neural network in any smart contract.** Small networks have run in contracts on other chains. In those, the model's inputs were typed in by a trusted party or the model judged nothing of value. Flinch is the first on Stellar, its inputs come only from on-chain state, and it decides real payments.
+- **Not an AI that calls an API.** No model runs off-chain, nothing is uploaded, and there is no inference server to trust or to go down.
 - **Not a new idea in banking.** Banks already hold or cap first payments to new payees, and some countries force refunds for scam payments. Flinch claims the on-chain version only: the wallet enforces the hold, nobody operates it, and the decision is recomputable.
 - **Not a blocklist.** It does not look addresses up in a database. It reads how this payment compares with your own history.
 - **Not custody.** The hold contract has no admin and no upgrade path. Money in it can go only back to you or to the payee you chose.
