@@ -46,3 +46,16 @@ Checked on 16 December 2026.
 
 What the off-chain precedent tells us: banks and payment systems already hold or claw back risky first payments, by rule or by regulation. Flinch does not claim the idea. It claims the version where the hold is enforced by the wallet itself on a public chain, with no bank in the middle and a decision anyone can recompute.
 
+## Scam labels on Stellar
+
+| Fact | Value | Source |
+|---|---|---|
+| Accounts tagged malicious in the StellarExpert directory | 17,744 (17,742 accounts, 2 contracts) | Paginated `https://api.stellar.expert/explorer/directory?tag[]=malicious&limit=200`, 16 Dec 2026 |
+| Most common label names | "Scam" 4,757; serial scam-token minter accounts 2,125 + 1,773 + 833 + 676; "SCAM" 1,394; counterfeiter 1,267 + 1,200 + 488; "Fraud" 463; "Stolen Funds" 69 | Same pull |
+| Label groups (our keyword grouping) | generic scam 6,898; minter infrastructure 6,522; counterfeit issuers 3,181; fraud 466; spam or airdrop 429; theft 89; phishing 30 | Same pull |
+| Payment history retained by the public Horizon | From ledger 59,720,401 (closed 6 Nov 2025), about 13 months | `https://horizon.stellar.org` root, `history_elder_ledger` |
+| Labelled accounts with payment history | 25 of a random 30 returned payment records, 21 had at least one incoming payment, 5 returned 404 | `/accounts/{id}/payments`, read-only |
+| Dust | Incoming payments to labelled accounts include 0.0000001 XLM spam, which must be filtered | Same sample |
+
+Limits we state up front: most labels describe scam-token infrastructure, not accounts victims pay; only an estimated one to three thousand labelled accounts look like payment-receiving scam payees; the labels carry no dates.
+
