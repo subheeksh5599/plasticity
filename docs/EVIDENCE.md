@@ -17,13 +17,9 @@ Every figure the other documents use, with where it came from. Checked on 16 Dec
 | x402 on Stellar | Facilitator with Stellar testnet support | https://github.com/Vellar-Wallet/vellar-facilitator |
 | Prices | Reflector oracle contracts on Stellar | https://reflector.network |
 
-## The learning simulation
+## Live results
 
-| Figure | Value | Source |
-|---|---|---|
-| Payments asked about | 17.2% | `experiments/sweep.py`, STEP 4, bar 200, margin 60, seeds 1–10 |
-| Attacks auto-approved | 0.11% mean, 0.68% worst seed | Same run |
-| Share of attacks among payments | About 9% | `experiments/learning_sim.py`, event mix |
+None yet. This section will list each live testnet run: date, policy id, number of payments, questions asked, learning steps, hijack attempts refused, and the explorer links.
 
 ## Other agent guards
 

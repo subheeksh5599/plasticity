@@ -16,7 +16,7 @@
 
 </div>
 
-**Status: design stage. The only thing that has run is the learning simulation in [`experiments/`](experiments/). No contract is written yet.**
+**Status: design stage. No contract is written yet. Every result this page will claim comes from real runs on Stellar testnet: a real agent paying real x402 services, and a real owner approving with a passkey. The Python copy of the network in [`experiments/`](experiments/) is a developer test, not evidence.**
 
 Plasticity is a small neural network compiled into a Soroban contract. It sits inside an AI agent's smart wallet as a policy, so every payment the agent makes is scored by the network, on-chain, in the same transaction. When the network is confident you would approve, the payment goes through. When it is not, the payment waits for you, and your answer updates the network's weights on-chain. Over time it asks less, and only you can teach it.
 
@@ -30,7 +30,7 @@ ITS INPUTS COME FROM THE LEDGER  ≠  FROM WHOEVER CALLS IT
 
 | Surface | Status | The evidence |
 |---|---|---|
-| Learning simulation | Run: 10 seeds, 3,000 payments each | [`experiments/`](experiments/README.md) |
+| Live learning run (real agent, real approvals) | Not run | [Build step 9](docs/BUILD.md) |
 | `plasticity-net` crate | Not built | [Build step 2](docs/BUILD.md) |
 | `plasticity-policy` contract | Not built | [Build step 4](docs/BUILD.md) |
 | Testnet deployment | None | [Build step 6](docs/BUILD.md) |
@@ -48,7 +48,7 @@ You give your AI agent money so it can pay for things. Today you choose between 
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
 - [Architecture](#architecture)
-- [What the simulation shows](#what-the-simulation-shows)
+- [How results are measured](#how-results-are-measured)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
 - [Who controls what](#who-controls-what)
 - [Attack → test](#attack--test)
@@ -96,17 +96,18 @@ flowchart TB
     O -->|reject| P
 ```
 
-## What the simulation shows
+## How results are measured
 
-The same integer network, run in Python against a synthetic owner over 3,000 payments and 10 seeds. About 9% of the payments are attacks: unknown payees and spiked amounts.
+Every number this README will report comes from Stellar testnet, with a transaction link:
 
-| | Result |
+| Result | Measured from |
 |---|---|
-| Payments the network asked about | 17.2% (the attack rate is 9%) |
-| Attacks auto-approved, mean over seeds | 0.11% |
-| Attacks auto-approved, worst seed | 0.68% |
+| Questions per hour falling | `asked` events from the deployed policy during a live run |
+| Learning steps | `learned` events: weights before and after, signed by the owner's passkey |
+| Hijacked payments stopped | Real agent runs given an injected instruction; each refusal is a failed transaction on the explorer |
+| Cost per decision and per learning step | Soroban budget in tests, and the resource fee of the real transactions |
 
-Run it with `python3 experiments/learning_sim.py` and `python3 experiments/sweep.py`. The owner in the simulation is a written rule, so this shows the learning rule works. It does not show how real owners answer. [Details](experiments/README.md).
+No result here comes from simulated payments or a simulated owner. The Python model in [`experiments/`](experiments/README.md) exists only so the contract can be tested against a second implementation, bit for bit.
 
 ## Where the guarantee is enforced
 
@@ -115,7 +116,7 @@ Run it with `python3 experiments/learning_sim.py` and `python3 experiments/sweep
 | A low-score payment cannot go through without the owner | `plasticity-policy` | planned |
 | Only owner signatures change the weights | `plasticity-policy` | planned |
 | The caller cannot choose the network's inputs | `plasticity-policy` | planned |
-| The contract and the simulation compute the same scores and updates | `plasticity-net` | planned |
+| The contract and the Python copy compute the same scores and updates | `plasticity-net` | planned |
 
 ## Who controls what
 
@@ -138,7 +139,7 @@ Run it with `python3 experiments/learning_sim.py` and `python3 experiments/sweep
 
 ## Limitations
 
-- **Synthetic owner.** The learning evidence comes from a written rule, not from real people.
+- **Few owners.** Live runs are done by the team and a handful of testers, not by a large user base.
 - **Rubber-stamping.** An owner who approves everything teaches the network to approve everything.
 - **Small network.** It decides from six on-chain inputs, not from the meaning of a request.
 - **Testnet only.**
@@ -151,7 +152,7 @@ Run it with `python3 experiments/learning_sim.py` and `python3 experiments/sweep
 | [docs/DESIGN.md](docs/DESIGN.md) | Network, learning rule, inputs, payment loop, interface, bypasses, threat model, budget |
 | [docs/BUILD.md](docs/BUILD.md) | Build steps with acceptance criteria |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source |
-| [experiments/README.md](experiments/README.md) | The learning simulation and the setting sweep |
+| [experiments/README.md](experiments/README.md) | Developer test: a Python copy of the network used to check the contract |
 
 ## License
 
