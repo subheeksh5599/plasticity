@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+RUNBOOK.md
+RESEARCH.md
+PROPOSAL.md
+research-data/
+target/
+node_modules/
+.DS_Store
+__pycache__/
+.venv/
