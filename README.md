@@ -4,7 +4,7 @@
 
 ### A liquidity pool on Stellar with a neural network inside it. The network sets every swap's fee, and it learns on-chain from how each trade turned out.
 
-[![Tests](https://img.shields.io/badge/tests-20%20passing-16a34a)](#tests)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
@@ -12,6 +12,7 @@
 [![Design](https://img.shields.io/badge/read-the%20design-2563eb)](docs/DESIGN.md)
 [![Evidence](https://img.shields.io/badge/read-the%20evidence-2563eb)](docs/EVIDENCE.md)
 [![Run it](https://img.shields.io/badge/run-it%20yourself-2563eb)](docs/BUILD.md)
+[![Console](https://img.shields.io/badge/open-the%20live%20console-c6f432)](https://plasticity-alpha.vercel.app/dashboard/)
 
 </div>
 
@@ -34,14 +35,31 @@ ANYONE CAN REPLAY EVERY STEP        ≠  TRUST THE WEIGHTS
 
 | Surface | Status | The evidence |
 |---|---|---|
-| Pool contract (pool 5) | Live on testnet | [`CCKJFYDS…KNID`](https://stellar.expert/explorer/testnet/contract/CCKJFYDSE46M242YB7EUBGYRGBTEFO644Z45MBLWEJITNCNA4A75KNID) |
+| Pool contract (pool 6) | Live on testnet | [`CAPZY5ZZ…RKZ2`](https://stellar.expert/explorer/testnet/contract/CAPZY5ZZEVDQ7HP6VXHKJ7IEOSR3FI36RAQFKF7F2V4GJQXKZXW3RKZ2) |
+| Site and console | Live: landing, and a console that reads the pool from the chain and lets anyone trade it from a testnet wallet | [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app) |
 | Price feed | Reflector testnet, XLM/USD, 5-minute updates | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
-| Trading agents and keeper | Running against pool 5 | [`agents/src/run.ts`](agents/src/run.ts) |
-| Earlier live runs | Pools 1–4, 323 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
-| Independent audit | Pool 4 replayed from its events: every score, fee, learning step and the final weights match; pool 5 checked live by `npm run audit` | [`evidence/pool-4/audit.txt`](evidence/pool-4/audit.txt) |
+| Trading agents and keeper | Running against pool 6 | [`agents/src/run.ts`](agents/src/run.ts) |
+| Earlier live runs | Pools 1–5, 530 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
+| Independent audit | Pools 4 and 5 replayed from their events: every score, fee, learning step and the final weights match; pool 6 checked live by `npm run audit` | [`evidence/pool-5/audit.txt`](evidence/pool-5/audit.txt) |
 | Refusals on the live contract | Each reachable error triggered and confirmed | `npm run verify` |
-| Tests | 20 passing, CI green | [Tests](#tests) |
-| Dashboard | Still shows the earlier design; being rewired to the pool | [`dashboard/`](dashboard/) |
+| Tests | 21 passing, CI green | [Tests](#tests) |
+
+## Results
+
+Pool 5, the first run with the final network: 207 swaps and 178 settles, about 45 minutes,
+three noise traders and one arbitrage agent working against Reflector's price. Read from the
+pool's own events ([`evidence/pool-5/results.json`](evidence/pool-5/results.json)).
+
+| | First half of the run | Second half |
+|---|---|---|
+| Average fee, arbitrage agent | 43.1 bps | **70.1 bps** |
+| Average fee, noise traders | 30.3 bps | **41.0 bps** |
+| Average fee on trades that settled toxic | | **79.8 bps** |
+| Average fee on trades that settled benign | | **36.8 bps** |
+
+- The contract's own label matched who was trading: 52 of 68 settled arbitrage trades were toxic, against 17 of 110 noise trades.
+- The arbitrage agent skipped 40 trades because the network's quoted fee left it no profit (its own log; skipped trades never reach the chain).
+- The fees above the 30 bps base won back 26.8% of what toxic trades took from the pool. Pool 2, with the first settings, won back 2%.
 
 ## The 20-second pitch
 
@@ -55,6 +73,7 @@ ordinary flow keeps the base fee.
 ## Table of contents
 
 - [Live status](#live-status)
+- [Results](#results)
 - [The 20-second pitch](#the-20-second-pitch)
 - [Verify it yourself](#verify-it-yourself)
 - [What Plasticity is NOT](#what-plasticity-is-not)
@@ -74,7 +93,7 @@ ordinary flow keeps the base fee.
 
 ## Verify it yourself
 
-Both commands read the live pool and need no keys. Output pasted as printed, read at ledger 6317366.
+Both commands read the live pool and need no keys. Output pasted as printed, read at ledger 6318035.
 
 ```
 $ cd agents && npm ci && npm run verify
@@ -84,14 +103,14 @@ ok    swap zero: BadAmount
 ok    ask more out than the pool gives: Slippage
 ok    withdraw shares you do not own: NotEnoughShares
 ok    settle #0 a second time: AlreadySettled
-ok    settle #59 before its delay: TooEarly
-7/7 refusals confirmed against CCKJFYDSE46M242YB7EUBGYRGBTEFO644Z45MBLWEJITNCNA4A75KNID
+ok    settle #124 before its delay: TooEarly
+7/7 refusals confirmed against CAPZY5ZZEVDQ7HP6VXHKJ7IEOSR3FI36RAQFKF7F2V4GJQXKZXW3RKZ2
 ```
 
 ```
 $ npm run audit
-replayed 60 swaps and 35 settles (17 learning steps) from CCKJFYDSE46M242YB7EUBGYRGBTEFO644Z45MBLWEJITNCNA4A75KNID; hidden layer recomputed from the input bits on 60 swaps
-final bias -291, weights range -11..11; contract net(): bias -291, 17 steps
+replayed 125 swaps and 104 settles (30 learning steps) from CAPZY5ZZEVDQ7HP6VXHKJ7IEOSR3FI36RAQFKF7F2V4GJQXKZXW3RKZ2; hidden layer recomputed from the input bits on 125 swaps
+final bias -290, weights range -20..18; contract net(): bias -290, 30 steps
 every score, fee, learning step and the final weights match the independent replay
 ```
 
@@ -170,7 +189,7 @@ Contracts.
 
 ## What testnet taught it
 
-Five deployments. Each run exposed something the tests had not, and the next pool fixed it.
+Six deployments. Each run exposed something the tests had not, and the next pool fixed it.
 Every run is archived in [`evidence/`](evidence/) with its trades and agent log.
 
 | Pool | What the live run showed | What changed |
@@ -179,10 +198,11 @@ Every run is archived in [`evidence/`](evidence/) with its trades and agent log.
 | 2 | Labels were right (26 of 27 arbitrage trades toxic, 7 of 51 noise), learning too slow | Larger step, chosen from a replay of these trades |
 | 3 | Noise traders paid more than arbitrage. The arb agent quotes first and skips high fees, so only misjudged arb trades executed | New input: the trader's edge against the oracle |
 | 4 | Toxic trades paid more than benign (69 vs 52 bps), arb skipped 30 trades, but fees swung: one settle moved every score by up to 1,024 | Step 1, chosen in a local model of this market on held-out seeds |
-| 5 | Running | — |
+| 5 | Toxic trades paid 80 bps against 37 for benign in the later half; the arb agent skipped 40 trades. Each swap paid 0.128 XLM, mostly rent for a stored trade kept 30 days | Stored trades keep the network's minimum lifetime instead |
+| 6 | Running, live in the console; swap fee down to 0.032 XLM | — |
 
-Across pools 2–4 the contract's own label matched the agents' roles: 62 of 69 settled
-arbitrage trades were toxic, against 20 of 142 noise trades.
+Across pools 2–5 the contract's own label matched the agents' roles: 114 of 137 settled
+arbitrage trades were toxic, against 37 of 252 noise trades.
 
 ## Where the guarantee is enforced
 
@@ -220,20 +240,21 @@ arbitrage trades were toxic, against 20 of 142 noise trades.
 
 | What | Measured |
 |---|---|
-| Swap, network included | 843,007 CPU instructions in the test host; 2.71M declared on testnet, 0.128 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/7b7e6d1c41c0549d23a957e97513db1201aea6ad2119897d554bee5930e30d7d)) |
-| Settle, learning included | 512,809 in the test host; 2.46M declared, 0.0011 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/1b4eb24b61f04ca2fcc8d93605524f739b7f5aed7133c388390997aeea1941e1)) |
+| Swap, network included | 843,007 CPU instructions in the test host; 2.73M declared on testnet, 0.032 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/df8067a7e32ebdace3c102e18c3f3813c31988e73c18b16c04e6d831f47b0078)) |
+| Settle, learning included | 512,809 in the test host; 2.42M declared, 0.0011 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/12a213a72082cc5728b4265c571e66255d36fcf2e7e60636915d9c06d2677b70)) |
 | Limit per transaction | 400,000,000 instructions |
-| Wasm | 25,132 of 131,072 bytes |
+| Wasm | 25,260 of 131,072 bytes |
 
-Most of a swap's fee is rent for the stored trade, which is kept for 30 days. That's longer
-than settlement needs; shortening it is the main saving left.
+A swap's fee fell from 0.128 XLM on pool 5 to 0.032 XLM on pool 6 when stored trades stopped
+being extended to 30 days. They only have to live until settlement, about five minutes.
 
 ## Limitations
 
 - **Our agents, real chain.** Every trade is a real testnet transaction, but the flow comes from five agents we wrote, not from a market.
 - **The label is one price check.** On a single trade, luck and information look the same. The network learns patterns that tend to precede losses.
-- **Early learning.** Each archived run lasted about 25 minutes; step 1 learns slowly, and pool 5's longer run is the first with the final settings.
+- **Short runs.** The longest archived run is 45 minutes. The network was still learning when it ended; step 1 is slow by design, so one settle can't swing the fee.
 - **Identity resets.** A trader can move to a fresh address to clear its record; the other five inputs don't depend on identity.
+- **Visitors' keys live in the browser.** The console's trade page makes a throwaway testnet key and keeps it in local storage. It's fine for test tokens, and it's the reason the page is testnet-only.
 - **Testnet only.**
 
 ## Project layout
@@ -244,8 +265,10 @@ contracts/pool/        the Soroban pool: swap, settle, liquidity, events, 12 tes
 experiments/net.py     the spec, and the golden vectors every copy is tested against
 experiments/           replay.py and market_model.py: setting choice only, not evidence
 agents/src/            run.ts (agents + keeper), audit.ts, verify.ts, report.ts, export.ts
+dashboard/             the console: React, reads the pool from Stellar testnet, trade page
+site/                  the hosted site: landing at /, console build at /dashboard/
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
-evidence/pool-1..4/    each live run: deployment, trades from events, report, agent log
+evidence/pool-1..5/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 ```
 
@@ -256,10 +279,11 @@ docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 | Network crate | `cargo test -p plasticity-net` | 4 |
 | Pool contract | `cargo test -p plasticity-pool` | 12 |
 | Agents (incl. the audit's network vs the spec) | `cd agents && npm test` | 4 |
-| **Total** | | **20** |
+| Console (its network vs the spec) | `cd dashboard && npm test` | 1 |
+| **Total** | | **21** |
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all three suites, type-checks
-the agents, and fails if the Wasm reaches the size limit.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four suites, type-checks
+the agents and the console, builds the console, and fails if the Wasm reaches the size limit.
 
 ## Documentation
 
@@ -267,10 +291,10 @@ the agents, and fails if the Wasm reaches the size limit.
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
-| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, the five deployments, costs |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, the six deployments, costs |
 | [docs/PITCH.md](docs/PITCH.md) | The pitch and the demo |
 | [experiments/README.md](experiments/README.md) | The spec and how the copies are tested against it |
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The site's fonts are Geist, Geist Mono, Archivo and Sora, all under the SIL Open Font License 1.1; their licences ship beside them in `site/assets/fonts/`.
