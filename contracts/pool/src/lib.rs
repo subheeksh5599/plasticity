@@ -91,7 +91,11 @@ pub struct Config {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Trade {
+    /// Pool-wide sequence number, for display and ordering.
+    pub id: u64,
     pub trader: Address,
+    /// This trader's own trade number: with `trader` it is the trade's storage key.
+    pub n: u32,
     pub a_in: bool,
     pub amount_in: i128,
     pub amount_out: i128,
@@ -101,6 +105,14 @@ pub struct Trade {
     pub hidden: u64,
     pub ledger: u32,
     pub settled: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TradeRef {
+    pub id: u64,
+    pub trader: Address,
+    pub n: u32,
 }
 
 #[contracttype]
@@ -137,6 +149,8 @@ pub struct Net {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settlement {
     pub id: u64,
+    pub trader: Address,
+    pub n: u32,
     /// The pool's result on this trade at the oracle price now, in token B units (negative = the pool lost).
     pub pool_pnl: i128,
     pub label: i32,
@@ -154,7 +168,10 @@ enum Key {
     Checkpoint,
     TotalShares,
     Shares(Address),
-    Trade(u64),
+    /// Trades are keyed per trader, so concurrent swaps from different traders never
+    /// touch the same storage entry and never invalidate each other's footprint.
+    Trade(Address, u32),
+    TraderNext(Address),
     Trader(Address),
 }
 
@@ -164,6 +181,7 @@ pub struct Swapped {
     pub id: u64,
     #[topic]
     pub trader: Address,
+    pub n: u32,
     pub a_in: bool,
     pub amount_in: i128,
     pub amount_out: i128,
@@ -176,6 +194,9 @@ pub struct Swapped {
 pub struct Settled {
     #[topic]
     pub id: u64,
+    #[topic]
+    pub trader: Address,
+    pub n: u32,
     pub pool_pnl: i128,
     pub label: i32,
     pub learned: bool,
@@ -441,7 +462,7 @@ impl Pool {
     }
 
     /// Swap `amount_in` of `token_in` for the other token. The fee is the network's decision.
-    pub fn swap(env: Env, trader: Address, token_in: Address, amount_in: i128, min_out: i128) -> u64 {
+    pub fn swap(env: Env, trader: Address, token_in: Address, amount_in: i128, min_out: i128) -> TradeRef {
         trader.require_auth();
         let cfg = config(&env);
         let a_in = side(&env, &cfg, &token_in);
@@ -463,7 +484,12 @@ impl Pool {
 
         let id: u64 = env.storage().instance().get(&Key::NextId).unwrap();
         env.storage().instance().set(&Key::NextId, &(id + 1));
+        let next_key = Key::TraderNext(trader.clone());
+        let n: u32 = persistent_get(&env, &next_key).unwrap_or(0);
+        persistent_set(&env, &next_key, &(n + 1));
         let trade = Trade {
+            id,
+            n,
             trader: trader.clone(),
             a_in,
             amount_in,
@@ -474,7 +500,7 @@ impl Pool {
             ledger: seq,
             settled: false,
         };
-        persistent_set(&env, &Key::Trade(id), &trade);
+        persistent_set(&env, &Key::Trade(trader.clone(), n), &trade);
 
         let (tin, tout) = if a_in { (&cfg.token_a, &cfg.token_b) } else { (&cfg.token_b, &cfg.token_a) };
         let here = env.current_contract_address();
@@ -482,15 +508,15 @@ impl Pool {
         token::Client::new(&env, tout).transfer(&here, &trader, &q.amount_out);
 
         bump_instance(&env);
-        Swapped { id, trader, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, hidden: q.hidden }
+        Swapped { id, trader: trader.clone(), n, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, hidden: q.hidden }
             .publish(&env);
-        id
+        TradeRef { id, trader, n }
     }
 
     /// Settle a trade once its delay has passed, and let the network learn from it. Anyone may call.
-    pub fn settle(env: Env, id: u64) -> Settlement {
+    pub fn settle(env: Env, trader: Address, n: u32) -> Settlement {
         let cfg = config(&env);
-        let key = Key::Trade(id);
+        let key = Key::Trade(trader, n);
         let mut t: Trade = persistent_get(&env, &key).unwrap_or_else(|| panic_with_error!(&env, Error::NoSuchTrade));
         if t.settled {
             panic_with_error!(&env, Error::AlreadySettled);
@@ -522,16 +548,22 @@ impl Pool {
         t.settled = true;
         persistent_set(&env, &key, &t);
         bump_instance(&env);
-        Settled { id, pool_pnl, label, learned, bias: w.bias, w_before: before, w_after: after }.publish(&env);
-        Settlement { id, pool_pnl, label, learned, bias: w.bias }
+        Settled { id: t.id, trader: t.trader.clone(), n: t.n, pool_pnl, label, learned, bias: w.bias, w_before: before, w_after: after }
+            .publish(&env);
+        Settlement { id: t.id, trader: t.trader, n: t.n, pool_pnl, label, learned, bias: w.bias }
     }
 
     pub fn net(env: Env) -> Net {
         env.storage().instance().get(&Key::Net).unwrap()
     }
 
-    pub fn trade(env: Env, id: u64) -> Option<Trade> {
-        env.storage().persistent().get(&Key::Trade(id))
+    pub fn trade(env: Env, trader: Address, n: u32) -> Option<Trade> {
+        env.storage().persistent().get(&Key::Trade(trader, n))
+    }
+
+    /// How many trades this trader has made: their trades are numbered 0..count.
+    pub fn trader_trades(env: Env, trader: Address) -> u32 {
+        env.storage().persistent().get(&Key::TraderNext(trader)).unwrap_or(0)
     }
 
     pub fn trades(env: Env) -> u64 {
