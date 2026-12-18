@@ -27,7 +27,7 @@ const rows = swaps.map((s) => {
   const k = `${s.trader}:${s.n}`;
   const st = label.get(k);
   return {
-    id: s.id, role: roleOf.get(s.trader) ?? "outside", a_in: s.a_in, amount_in: String(s.amount_in), amount_out: String(s.amount_out),
+    id: s.id, role: roleOf.get(s.trader) ?? "visitor", a_in: s.a_in, amount_in: String(s.amount_in), amount_out: String(s.amount_out),
     fee_bps: s.fee_bps, hidden: hidden.get(k), label: st?.label ?? null, pool_pnl: st ? String(st.pool_pnl) : null,
   };
 });

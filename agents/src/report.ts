@@ -9,7 +9,7 @@ import { deployment, EXPLORER, server, withRetry } from "./chain.ts";
 import { poolEvents, type SwapEvent as Swap } from "./events.ts";
 
 const roleOf = new Map<string, string>(Object.entries(deployment.agents).map(([name, a]) => [a, name.startsWith("noise") ? "noise" : name]));
-const role = (trader: string) => roleOf.get(trader) ?? "outside";
+const role = (trader: string) => roleOf.get(trader) ?? "visitor";
 const BASE = 30;
 
 /** A fee's value in PUSD: on the input side it is a slice of the input, priced at the trade's own rate. */
