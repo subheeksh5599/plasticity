@@ -19,3 +19,4 @@ target/
 test_snapshots/
 agents/.env
 agents/node_modules/
+agents/runs/

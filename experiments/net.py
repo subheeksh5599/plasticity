@@ -15,9 +15,9 @@ import sys
 HIDDEN = 64
 SEED = 0x504C4153          # "PLAS"
 MARGIN = 60                # learn when the label is not met by this margin
-STEP = 4
+STEP = 16
 CLAMP = 2000
-BIAS0 = -200               # a new pool trusts flow: base fee until it learns otherwise
+BIAS0 = -300               # a new pool trusts flow: base fee until it learns otherwise
 BASE_FEE_BPS = 30
 MAX_FEE_BPS = 1000
 

@@ -44,8 +44,8 @@ own trade.
 | Output | 64 weights + bias | `i32`, clamped to ±2000 | yes, on every settle that misses the margin |
 
 - **Score:** `bias + Σ (h_j ? w_j : −w_j)`.
-- **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with bias −200, so it charges the 30 bps base fee until settlements teach it otherwise.
-- **Learning rule:** perceptron with margin. If `label · score < 60`, then every `w_j += 4 · label · (h_j ? 1 : −1)` and `bias += 4 · label`.
+- **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with bias −300, so it charges the 30 bps base fee until settlements teach it otherwise.
+- **Learning rule:** perceptron with margin. If `label · score < 60`, then every `w_j += 16 · label · (h_j ? 1 : −1)` and `bias += 16 · label`.
 - **Integers only.** Soroban has no floating point. The hidden layer is built at compile time as one `u64` mask per unit, so a unit costs one XOR, one popcount and one compare.
 
 `experiments/net.py` is the spec. The Rust crate (`contracts/net`) and the dashboard copy

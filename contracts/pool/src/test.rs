@@ -311,7 +311,9 @@ fn learning_pool_loses_less_to_informed_flow() {
     println!("informed fee, last 10 rounds  {:?}", &shark_fees[n - 10..]);
     println!("learning steps {}", learning.pool.net().steps);
     assert!(pnl_l > pnl_f, "the learning pool must do better on the same flow");
-    assert!(shark_fees[n - 1] > shark_fees[0]);
+    let avg = |xs: &[u32]| xs.iter().sum::<u32>() as f64 / xs.len() as f64;
+    println!("informed fee average: first 30 rounds {:.0} bps, last 30 rounds {:.0} bps", avg(&shark_fees[..30]), avg(&shark_fees[n - 30..]));
+    assert!(avg(&shark_fees[n - 30..]) > avg(&shark_fees[..30]), "the informed trader pays more once the network has learned");
 }
 
 // --- cost ---------------------------------------------------------------------------------
