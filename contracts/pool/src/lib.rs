@@ -517,7 +517,9 @@ impl Pool {
             ledger: seq,
             settled: false,
         };
-        persistent_set(&env, &Key::Trade(trader.clone(), n), &trade);
+        // A trade only has to live until it is settled (settle_ledgers, minutes). It keeps the
+        // network's minimum persistent lifetime and is never extended, which keeps swap rent low.
+        env.storage().persistent().set(&Key::Trade(trader.clone(), n), &trade);
 
         let (tin, tout) = if a_in { (&cfg.token_a, &cfg.token_b) } else { (&cfg.token_b, &cfg.token_a) };
         let here = env.current_contract_address();
@@ -534,7 +536,7 @@ impl Pool {
     pub fn settle(env: Env, trader: Address, n: u32) -> Settlement {
         let cfg = config(&env);
         let key = Key::Trade(trader, n);
-        let mut t: Trade = persistent_get(&env, &key).unwrap_or_else(|| panic_with_error!(&env, Error::NoSuchTrade));
+        let mut t: Trade = env.storage().persistent().get(&key).unwrap_or_else(|| panic_with_error!(&env, Error::NoSuchTrade));
         if t.settled {
             panic_with_error!(&env, Error::AlreadySettled);
         }
@@ -563,7 +565,7 @@ impl Pool {
         persistent_set(&env, &Key::Trader(t.trader.clone()), &stats);
 
         t.settled = true;
-        persistent_set(&env, &key, &t);
+        env.storage().persistent().set(&key, &t);
         bump_instance(&env);
         Settled { id: t.id, trader: t.trader.clone(), n: t.n, pool_pnl, label, learned, bias: w.bias, w_before: before, w_after: after }
             .publish(&env);
