@@ -17,3 +17,5 @@ scripts/site/art-out/
 dashboard/.hallmark/
 target/
 test_snapshots/
+agents/.env
+agents/node_modules/
