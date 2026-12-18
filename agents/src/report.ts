@@ -54,6 +54,20 @@ const byRole = roles.map((r) => {
 });
 
 const toxic = settles.filter((s) => s.label === 1);
+const feeOf = (label: number) => avg(swaps.filter((s) => settledBy.get(s.id)?.label === label).map((s) => s.fee_bps));
+const lateFeeOf = (label: number) => {
+  const xs = swaps.filter((s) => settledBy.get(s.id)?.label === label);
+  return avg(xs.slice(Math.floor(xs.length / 2)).map((s) => s.fee_bps));
+};
+
+// Skipped trades never reach the chain: the arbitrage agent quotes (a simulation) and passes.
+// Counted from its own log, and reported as such.
+let arbPasses: number | null = null;
+try {
+  const { readFileSync } = await import("node:fs");
+  const log = fileURLToPath(new URL(`../runs/${new Date().toISOString().slice(0, 10)}.jsonl`, import.meta.url));
+  arbPasses = readFileSync(log, "utf8").split("\n").filter((l) => l.includes('"agent":"arb"') && l.includes('"event":"pass"')).length;
+} catch { /* no local log on this machine */ }
 const extraOnToxic = swaps.filter((s) => settledBy.get(s.id)?.label === 1).reduce((a, s) => a + feeValue(s, s.fee_bps - BASE), 0n);
 const extraOnBenign = swaps.filter((s) => settledBy.get(s.id)?.label === -1).reduce((a, s) => a + feeValue(s, s.fee_bps - BASE), 0n);
 const lostOnToxic = toxic.reduce((a, s) => a + s.pool_pnl, 0n);
@@ -67,7 +81,12 @@ const out = {
   settled: settles.length,
   learningSteps: settles.filter((s) => s.learned).length,
   toxic: toxic.length,
-  bias: settles.length ? settles[settles.length - 1].bias : -200,
+  bias: settles.length ? settles[settles.length - 1].bias : -300,
+  avgFeeToxic: Number(feeOf(1).toFixed(1)),
+  avgFeeBenign: Number(feeOf(-1).toFixed(1)),
+  avgFeeToxicLaterHalf: Number(lateFeeOf(1).toFixed(1)),
+  avgFeeBenignLaterHalf: Number(lateFeeOf(-1).toFixed(1)),
+  arbPassesFromAgentLog: arbPasses,
   byRole,
   // what the network's fees did, in PUSD
   feesAboveBaseOnToxic: pusd(extraOnToxic),
@@ -84,6 +103,8 @@ console.log(`pool ${out.pool}  (${out.explorer})`);
 console.log(`trades ${out.trades}, settled ${out.settled}, toxic ${out.toxic}, learning steps ${out.learningSteps}, bias now ${out.bias}`);
 console.log(`last swap: ${out.swapCost?.instructions ?? "?"} instructions declared, fee ${out.swapCost?.feeChargedStroops ?? "?"} stroops; last settle: ${out.settleCost?.instructions ?? "?"} instructions, fee ${out.settleCost?.feeChargedStroops ?? "?"} stroops`);
 console.table(byRole);
+console.log(`average fee on trades that settled toxic: ${out.avgFeeToxic} bps (later half ${out.avgFeeToxicLaterHalf}); benign: ${out.avgFeeBenign} bps (later half ${out.avgFeeBenignLaterHalf})`);
+if (arbPasses !== null) console.log(`arbitrage trades skipped because the quoted fee left no profit (agent log): ${arbPasses}`);
 console.log(`fees above the 30 bps base: ${out.feesAboveBaseOnToxic.toFixed(4)} PUSD on toxic trades, ${out.feesAboveBaseOnBenign.toFixed(4)} on benign`);
 console.log(`pool loss on toxic trades: ${out.poolLossOnToxic.toFixed(4)} PUSD; recovered by the extra fees: ${out.lossRecoveredShare ?? "n/a"}%`);
 
