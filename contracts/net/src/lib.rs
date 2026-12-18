@@ -11,9 +11,9 @@
 pub const HIDDEN: usize = 64;
 pub const SEED: u32 = 0x504C_4153; // "PLAS"
 pub const MARGIN: i32 = 60;
-pub const STEP: i32 = 4;
+pub const STEP: i32 = 16;
 pub const CLAMP: i32 = 2000;
-pub const BIAS0: i32 = -200;
+pub const BIAS0: i32 = -300;
 pub const BASE_FEE_BPS: u32 = 30;
 pub const MAX_FEE_BPS: u32 = 1000;
 
