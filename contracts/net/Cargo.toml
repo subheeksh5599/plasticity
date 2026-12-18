@@ -1,0 +1,12 @@
+[package]
+name = "plasticity-net"
+description = "Integer-only neural network that runs and learns inside a Soroban contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+serde_json = "1"
