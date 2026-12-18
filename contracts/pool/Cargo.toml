@@ -1,0 +1,18 @@
+[package]
+name = "plasticity-pool"
+description = "A Soroban liquidity pool whose fee is set by an on-chain neural network that learns from settled trades"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+plasticity-net = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
