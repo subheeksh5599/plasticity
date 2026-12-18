@@ -10,8 +10,9 @@
 @custom-variant dark (&);
 
 /* The landing's own font files, served from the same origin. */
-@font-face { font-family: "Sohne"; src: url("/assets/fonts/c314d5394508c5c7-s.p.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Sohne"; src: url("/assets/fonts/f5e01691c8be1cce-s.p.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/geist-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/geist-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/assets/fonts/geist-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Sora"; src: url("/assets/fonts/cbde3fd2db275844-s.p.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Sora"; src: url("/assets/fonts/eb42eb886f642af5-s.p.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
 
@@ -73,9 +74,9 @@
 }
 
 :root {
-  --font-body: "Sohne", ui-sans-serif, system-ui, sans-serif;
-  --font-code: "Sohne", ui-sans-serif, system-ui, sans-serif; /* figures in the body face, tabular; the mono face spaces signs and points apart */
-  --font-display: "Sora", "Sohne", ui-sans-serif, sans-serif;
+  --font-body: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-code: "Geist", ui-sans-serif, system-ui, sans-serif; /* figures in the body face, tabular; the mono face spaces signs and points apart */
+  --font-display: "Sora", "Geist", ui-sans-serif, sans-serif;
   --radius: 0.75rem;
 
   /* the landing: near-black page, #191919 cards, lime accent */
