@@ -1,158 +1,105 @@
-# Plasticity: design
+# Design
 
-Status: design stage. Nothing is deployed yet. Every result the project reports will come from real Stellar testnet runs. Any platform behaviour we have not run ourselves is marked **day-one check**.
+Plasticity is a liquidity pool on Stellar whose swap fee is decided, trade by trade, by a
+neural network that runs inside the pool contract. The network learns on-chain: every trade
+is settled later against the oracle price, and the settlement is the training label.
 
-## Contents
+## The loop
 
-- [Pieces](#pieces)
-- [The network](#the-network)
-- [How it learns](#how-it-learns)
-- [Inputs](#inputs)
-- [The payment loop](#the-payment-loop)
-- [Contract interface](#contract-interface)
-- [Making the check unavoidable](#making-the-check-unavoidable)
-- [Who controls what](#who-controls-what)
-- [Threat model](#threat-model)
-- [Budget](#budget)
-- [Day-one checks](#day-one-checks)
+```
+ swap(trader, token_in, amount_in, min_out)            settle(trader, n)   — anyone, after settle_ledgers
+ ───────────────────────────────────────────            ─────────────────────────────────────────────
+ read inputs from state, the trade, the oracle          read the oracle price now
+ x  = encode(inputs)            49 bits                 pool_pnl = value of what the pool got
+ h  = hidden(x)                 64 bits, fixed                   − value of what it gave, at that price
+ s  = score(w, h)               integer                 label = +1 (toxic) if pool_pnl < 0, else −1
+ fee = fee_bps(s)               30 … 1000 bps           w, bias ← learn(w, bias, h_stored, label)
+ store Trade{…, h, fee, score}; move tokens             trader's record: trades += 1, toxic += label==+1
+```
 
-## Pieces
+The hidden units `h` are stored with the trade, so `settle` trains on exactly what the
+network saw at swap time, even though the pool has moved since.
 
-| Piece | What it is |
-|---|---|
-| `plasticity-net` | A `no_std` Rust crate: integer-only forward pass and learning step. Used by the contract and its tests; checked bit for bit against the Python copy in `experiments/` |
-| `plasticity-policy` | An OpenZeppelin smart-account policy contract. Runs on every payment the agent authorizes; holds each wallet's weights, payment statistics and pending requests |
-| Smart account | An OpenZeppelin Stellar smart account from Smart Account Kit. Two signers: the owner's passkey and the agent's key |
-| Agent | An AI agent that pays x402 services on Stellar testnet from the smart account |
-| Web app | Owner screen: pending requests with Approve / Reject, the network's confidence and reasons, a live chart of questions per hour, the weight history |
+## Inputs, all read on-chain
+
+| Input | Source | Bits |
+|---|---|---|
+| `size_bps` | `amount_in` against the input-side reserve | 14 |
+| `dev_bps` | pool price against Reflector's price | 12 |
+| `vol_bps` | pool price against the last checkpoint (rolled every `vol_window` ledgers) | 12 |
+| `trader_trades` | the trader's settled trades, stored by the pool | 5 |
+| `trader_toxic` | of those, how many settled toxic | 4 |
+| `away` | whether the trade pushes the pool price further from Reflector's | 2 (one-hot) |
+
+Each number is thermometer-encoded: bit `k` is on when the value is at least `2^k`, so the
+network sees magnitude on a log scale. Nobody types an input in. A caller controls only its
+own trade.
 
 ## The network
 
-- **Shape:** inputs (about 48 bits) → 64 hidden bits → one score.
-- **Hidden layer:** fixed binary weights (+1/−1), generated from a published seed and compiled into the contract. A hidden bit is 1 when its signed sum is at least 0. This layer never changes.
-- **Output layer:** 64 integer weights plus a bias, stored per wallet. This is the part that learns.
-- **Score:** `bias + Σ (hidden_j ? w_j : −w_j)`.
-- **Decision:** score ≥ auto bar → pays; otherwise → asks the owner.
-- **No floating point anywhere.** Soroban rejects it at load time.
+| Layer | Shape | Values | Learns |
+|---|---|---|---|
+| Input | 49 bits | 0/1 | — |
+| Hidden | 64 units | each unit is a ±1 projection of the 49 bits, on when the sum ≥ 0 | no: fixed, generated from seed `0x504C4153` with xorshift32 |
+| Output | 64 weights + bias | `i32`, clamped to ±2000 | yes, on every settle that misses the margin |
 
-A fixed random hidden layer with a trained output layer is a known design (random features). We chose it because only a small set of weights has to change on-chain, and one learning step is a few hundred integer operations.
+- **Score:** `bias + Σ (h_j ? w_j : −w_j)`.
+- **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with bias −200, so it charges the 30 bps base fee until settlements teach it otherwise.
+- **Learning rule:** perceptron with margin. If `label · score < 60`, then every `w_j += 4 · label · (h_j ? 1 : −1)` and `bias += 4 · label`.
+- **Integers only.** Soroban has no floating point. The hidden layer is built at compile time as one `u64` mask per unit, so a unit costs one XOR, one popcount and one compare.
 
-## How it learns
-
-The owner's answer is the label: approve = +1, reject = −1.
-
-```
-s = score(h)
-if label * (s - AUTO_BAR) < MARGIN:      # margin measured from the auto bar
-    for j in 0..64:  w_j += label * STEP * (h_j ? 1 : -1)   (clamped to ±2000)
-    bias += label * STEP
-```
-
-- New wallets start with all weights at 0 and bias −200, so they ask about everything.
-- Only an owner-signed answer can run a learning step. The agent cannot train its own guard.
-- Every learning step is an event with the weights before and after, so anyone can replay how the network reached its current weights.
-
-**Starting setting:** STEP 4, auto bar 200, MARGIN 60. This was picked with the developer test in `experiments/`; the live runs on testnet decide whether it stays. The owner can move the auto bar within fixed bounds.
-
-## Inputs
-
-All inputs come from the policy's own storage, the payment's arguments and the ledger clock. Nothing is passed in by the caller as a feature.
-
-| Input | Source | Encoding |
-|---|---|---|
-| Times this payee was paid before | wallet stats | thermometer, 6 bits |
-| Amount in cents | payment args, priced through Reflector | thermometer, 16 bits |
-| Amount ÷ this payee's usual amount | wallet stats | thermometer, 8 bits |
-| Payments in the last hour | hour ring | thermometer, 7 bits |
-| New payees today | day ring | thermometer, 4 bits |
-| Time of day | ledger time + owner offset | one-hot, 6 four-hour blocks |
-
-- Thermometer form: `bit k = value ≥ 2^k`.
-- Payees given as muxed addresses are folded to their base address first.
-
-## The payment loop
-
-```mermaid
-sequenceDiagram
-    participant G as Agent
-    participant A as Smart account
-    participant P as plasticity-policy
-    participant T as Token
-    participant O as Owner (passkey)
-    G->>A: pay x402 service
-    A->>P: enforce (agent signer only)
-    alt score >= auto bar
-        P-->>A: allow, update stats
-        A->>T: transfer
-    else score < auto bar
-        P-->>A: refuse NeedsOwner
-        G->>P: propose(payment) stores its input bits
-        O->>A: approve: same payment, owner co-signs
-        A->>P: enforce (owner signer present): allow, learn(+1)
-        O->>P: or reject(id): learn(-1)
-    end
-```
-
-A policy can only allow or refuse; it cannot park a payment. So "ask the owner" means:
-1. The agent's payment is refused with `NeedsOwner`.
-2. The agent files a request whose inputs are stored as the bits the network saw.
-3. The owner's co-signed retry is both the approval and the training label.
-
-## Contract interface
-
-| Function | Caller | Effect |
-|---|---|---|
-| `enforce(...)` | the smart account | Score; allow, or refuse with `NeedsOwner`; if the owner co-signed, learn +1 |
-| `propose(account, token, to, amount)` | agent signer | Stores the request and its input bits; emits `asked` |
-| `reject(account, id)` | owner signer | Learns −1 from the stored bits; closes the request |
-| `score(account, token, to, amount)` | anyone, read-only | Returns score, decision and the three strongest reasons |
-| `weights(account)` | anyone | Current weights, bias and version |
-
-## Making the check unavoidable
-
-These are the same bypass paths found in the earlier design review:
-1. The policy is on every context rule that can reach a token.
-2. Rule and policy changes need the owner's passkey plus a delay.
-3. `approve` is refused for agent-signed calls.
-4. The account's `execute` path is decoded or absent (**day-one check**).
-5. Unknown token functions are refused.
+`experiments/net.py` is the spec. The Rust crate (`contracts/net`) and the dashboard copy
+are tested against it bit for bit: the hidden layer, every score, fee, learning decision and
+weight over 400 steps.
 
 ## Who controls what
 
-| Party | Can | Cannot |
+| Thing | Who can change it |
+|---|---|
+| Weights and bias | only `settle`, only from a label the contract computes from the oracle price |
+| A trader's record | only `settle` of that trader's trades |
+| Reserves | swaps, deposits, withdrawals, all by the contract's own rules |
+| Config (tokens, oracle, delays) | set once in the constructor; no setter exists |
+| Contract code | nobody: there is no admin and no upgrade entry point |
+
+`settle` needs no signature. If the keeper stops, anyone can settle; the network just
+learns later.
+
+## Storage
+
+| Key | Kind | Why |
 |---|---|---|
-| Owner | Approve, reject, change the auto bar within fixed bounds, reset the weights | Change the network's fixed layer |
-| Agent | Pay; file requests | Label, train, change rules, approve spenders |
-| Anyone | Read scores, weights and their full history | Change any of them |
-| Plasticity team | Publish new policy versions an owner may opt into | Touch any wallet's weights or money. No admin key |
+| `Config`, `Reserves`, `Net`, `NextId`, `Checkpoint`, `TotalShares` | instance | read on every swap |
+| `Trade(trader, n)` | persistent | keyed per trader, so two traders swapping in the same ledger never write the same entry |
+| `TraderNext(trader)`, `Trader(trader)`, `Shares(provider)` | persistent | per account |
 
-## Threat model
+The per-trader trade key comes from a testnet failure: with a global `Trade(next_id)` key,
+two agents that simulated in the same ledger both declared the same entry, and the second
+transaction failed with "access outside of the footprint". Pool `CA34V5ZU…7TVS` was the
+first deployment and holds that run. `CB4ITYQZ…4IGO` is the fixed pool.
 
-| Attack | Answer |
+## Refusals
+
+| Error | When |
 |---|---|
-| Prompt-injected agent sends to a new payee | Unknown payee scores low → owner |
-| Agent raises one known payee's amount | Ratio-to-usual input → owner |
-| Agent trains its own guard | Only owner signatures can label |
-| Agent feeds fake inputs | No input argument exists; inputs come from storage, args and the clock |
-| Agent splits a big payment | Hour ring and amount inputs |
-| Owner rubber-stamps every request | Not solvable on-chain; the app shows the reasons and the amount in dollars, and caps how fast the bias can rise |
-| Rotating muxed ids | Folded to the base address |
+| `BadAmount` (1) | zero or negative amount, or a deposit that mints no shares |
+| `UnknownToken` (2) | `token_in` is neither pool token |
+| `NoLiquidity` (3) | swap or quote before the first deposit |
+| `Slippage` (4) | output below `min_out` |
+| `NoOraclePrice` (5) | Reflector has no price for the asset |
+| `StaleOraclePrice` (6) | price is zero or older than `max_price_age` |
+| `NoSuchTrade` (7) | settle of a trade that does not exist |
+| `AlreadySettled` (8) | settle twice |
+| `TooEarly` (9) | settle before `settle_ledgers` have passed |
+| `NotEnoughShares` (10) | withdraw more shares than you own |
+| `SameToken` (11) | constructor with token A = token B |
 
-## Budget
+Each one has a unit test, and `agents/src/verify.ts` triggers each reachable one against the
+deployed pool.
 
-| Item | Figure |
-|---|---|
-| Per-transaction CPU | 400,000,000 instructions (read live) |
-| Forward pass | 64 × 48 sign sums plus 64 adds: target under 0.5M instructions (**day-one check**) |
-| Learning step | 65 integer adds plus one storage write of about 130 bytes |
-| Per-wallet storage | weights + bias (≈130 B), stats, rings, open requests |
+## Limits of the design
 
-## Day-one checks
-
-| Check | Passes when |
-|---|---|
-| Forward pass and learning step cost | Measured with the Soroban budget in tests |
-| Reflector read inside `enforce` | Works without re-entry, and its cost is measured |
-| `execute` path | A direct `execute(token, transfer, …)` from the agent is refused or scored |
-| x402 services | At least one live third-party x402 service on Stellar testnet accepts payment from a smart account through a public facilitator |
-| Contract matches the Python copy | Rust and `experiments/learning_sim.py` agree bit for bit on 10,000 random inputs and learning sequences |
+- **The label is one price check.** A trade that lost the pool money over `settle_ledgers` is called toxic, even if the move was luck. The network learns the patterns that tend to precede losses; it can't know intent.
+- **Reflector updates every 5 minutes on testnet.** `settle_ledgers = 60` (~5 minutes) makes sure at least one update lands between swap and settle. Faster feeds would allow shorter delays.
+- **One output unit.** The network separates two classes. More output units or a learned hidden layer would cost more instructions; the current cost leaves a lot of room (see EVIDENCE).
+- **A trader can split across addresses** to reset their record. The other five inputs don't depend on identity, and a fresh address starts with zero settled trades, which is itself an input.
