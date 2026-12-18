@@ -9,13 +9,14 @@ Everything runs on Stellar testnet. No step spends real money.
 | Rust (stable) with the `wasm32v1-none` target | the network crate and the pool contract |
 | `stellar` CLI 23+ | building, deploying, funding testnet accounts |
 | Python 3 | the reference network (`experiments/net.py`), used by the Rust tests |
-| Node 22+ | the agents, keeper, report and live checks |
+| Node 22+ | the agents, keeper, report, live checks and the console |
 
 ## Test
 
 ```
 cargo test --workspace                 # network = spec bit for bit; 12 pool tests incl. a market run and measured cost
 cd agents && npm ci && npm run typecheck && npm test
+cd dashboard && npm ci && npm test && npm run build   # console's network vs the spec, then type check and build
 ```
 
 CI runs both on every push (`.github/workflows/ci.yml`), and fails if the Wasm reaches the 131,072-byte limit.
@@ -67,3 +68,17 @@ npm run report -- --write              # also writes docs/live-results.json
 `report` reads nothing from the agents' logs. It pages the pool's `swap` and `settle` events
 from the RPC, groups trades by agent role, and reads the declared instructions and fee of the
 latest swap and settle transactions.
+
+## The site and console
+
+```
+cd dashboard && npm ci && npm run build   # builds the console into site/dashboard/
+cd site && vercel deploy --prod           # static hosting: landing at /, console at /dashboard/
+```
+
+The console needs no server and no keys. It reads the pool from Stellar testnet's public RPC
+in the browser: reserves, prices and weights by simulation, swaps and settles from events. Its
+trade page makes a throwaway testnet key in the visitor's browser, funds it from friendbot,
+adds the PUSD trustline, and signs real swaps and settles with it.
+
+Live at [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app).
