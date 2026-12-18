@@ -8,7 +8,8 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ContractError, EXPLORER, latestLedger, sleep } from "./chain.ts";
+import { ContractError, deployment, EXPLORER, sleep } from "./chain.ts";
+import { poolEvents } from "./events.ts";
 import { fmt, pool, profitAtOracle, tradeToPrice, UNIT } from "./pool.ts";
 
 const RUNS = fileURLToPath(new URL("../runs/", import.meta.url));
@@ -43,7 +44,7 @@ async function noise(name: string) {
       const q = await pool.quote(kp.publicKey(), aIn, amountIn);
       const sent = await pool.swap(kp, aIn, amountIn, (q.amount_out * 99n) / 100n);
       record(name, "swap", {
-        id: sent.result, hash: sent.hash, aIn, amountIn, out: q.amount_out, fee_bps: q.fee_bps, score: q.score,
+        id: sent.result.id, n: sent.result.n, hash: sent.hash, aIn, amountIn, out: q.amount_out, fee_bps: q.fee_bps, score: q.score,
         note: `${aIn ? "sold " + fmt(amountIn, "XLM") : "bought XLM with " + fmt(amountIn, "PUSD")} fee ${q.fee_bps} bps (score ${q.score})`,
       });
     } catch (e) {
@@ -72,7 +73,7 @@ async function arb() {
       }
       const sent = await pool.swap(kp, aIn, size, (q.amount_out * 995n) / 1000n);
       record("arb", "swap", {
-        id: sent.result, hash: sent.hash, aIn, amountIn: size, out: q.amount_out, fee_bps: q.fee_bps, score: q.score, devBps, profit,
+        id: sent.result.id, n: sent.result.n, hash: sent.hash, aIn, amountIn: size, out: q.amount_out, fee_bps: q.fee_bps, score: q.score, devBps, profit,
         note: `gap ${devBps} bps, ${aIn ? "sold" : "bought"} XLM, fee ${q.fee_bps} bps (score ${q.score}), expected +${fmt(profit, "PUSD")}`,
       });
     } catch (e) {
@@ -84,27 +85,34 @@ async function arb() {
 async function keeper() {
   const kp = key("keeper");
   const { settle_ledgers } = await pool.config();
-  let next = 0n;
+  const done = new Set<string>();
+  const failures = new Map<string, number>();
+  let from = deployment.deployedLedger;
   while (!stopping) {
     await sleep(10_000);
     try {
-      const [count, ledger] = await Promise.all([pool.trades(), latestLedger()]);
-      for (let id = next; id < count; id++) {
-        const t = await pool.trade(id);
-        if (!t) continue;
-        if (t.settled) { if (id === next) next = id + 1n; continue; }
-        if (ledger < t.ledger + settle_ledgers) break; // trades settle in order
+      // trades come from the pool's own swap events; settled ones from its settle events
+      const { swaps, settles, latest } = await poolEvents(from);
+      for (const s of settles) done.add(`${s.trader}:${s.n}`);
+      const due = swaps.filter((s) => !done.has(`${s.trader}:${s.n}`) && latest >= s.ledger + settle_ledgers);
+      const waiting = swaps.filter((s) => !done.has(`${s.trader}:${s.n}`) && latest < s.ledger + settle_ledgers);
+      // next scan starts at the oldest trade still open, so nothing is missed
+      from = Math.min(...[...due, ...waiting].map((s) => s.ledger), latest);
+      for (const t of due) {
+        const k = `${t.trader}:${t.n}`;
         try {
-          const s = await pool.settle(kp, id);
+          const s = await pool.settle(kp, t.trader, t.n);
+          done.add(k);
           record("keeper", "settle", {
-            id, hash: s.hash, label: s.result.label, pnl: s.result.pool_pnl, learned: s.result.learned, bias: s.result.bias,
-            note: `#${id} ${s.result.label > 0 ? "TOXIC" : "benign"}, pool ${s.result.pool_pnl >= 0n ? "+" : ""}${fmt(s.result.pool_pnl, "PUSD")}, ${s.result.learned ? "learned" : "already right"}, bias ${s.result.bias}`,
+            id: t.id, hash: s.hash, label: s.result.label, pnl: s.result.pool_pnl, learned: s.result.learned, bias: s.result.bias,
+            note: `#${t.id} ${s.result.label > 0 ? "TOXIC" : "benign"}, pool ${s.result.pool_pnl >= 0n ? "+" : ""}${fmt(s.result.pool_pnl, "PUSD")}, ${s.result.learned ? "learned" : "already right"}, bias ${s.result.bias}`,
           });
-          if (id === next) next = id + 1n;
         } catch (e) {
-          if (e instanceof ContractError && e.code === 8) { if (id === next) next = id + 1n; continue; }
-          record("keeper", "skip", { id, note: `#${id}: ${(e as Error).message}` });
-          break;
+          if (e instanceof ContractError && e.code === 8) { done.add(k); continue; }
+          const f = (failures.get(k) ?? 0) + 1;
+          failures.set(k, f);
+          record("keeper", "skip", { id: t.id, note: `#${t.id}: ${(e as Error).message}${f >= 5 ? " (giving up on this one)" : ""}` });
+          if (f >= 5) done.add(k);
         }
       }
     } catch (e) {
