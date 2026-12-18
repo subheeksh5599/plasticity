@@ -255,6 +255,7 @@ fn learning_pool_loses_less_to_informed_flow() {
 
     let mut pending: std::vec::Vec<TradeRef> = std::vec::Vec::new();
     let mut shark_fees = std::vec::Vec::new();
+    let mut noise_fees = std::vec::Vec::new();
     for _round in 0..150u32 {
         // noise
         for k in 0..4 {
@@ -264,6 +265,7 @@ fn learning_pool_loses_less_to_informed_flow() {
                 let tin = if buy_a { &w.b } else { &w.a };
                 let id = w.pool.swap(&noise[k], tin, &amt, &0);
                 if std::ptr::eq(w, &learning) {
+                    noise_fees.push(w.pool.trade(&id.trader, &id.n).unwrap().fee_bps);
                     pending.push(id);
                 }
             }
@@ -312,8 +314,12 @@ fn learning_pool_loses_less_to_informed_flow() {
     println!("learning steps {}", learning.pool.net().steps);
     assert!(pnl_l > pnl_f, "the learning pool must do better on the same flow");
     let avg = |xs: &[u32]| xs.iter().sum::<u32>() as f64 / xs.len() as f64;
-    println!("informed fee average: first 30 rounds {:.0} bps, last 30 rounds {:.0} bps", avg(&shark_fees[..30]), avg(&shark_fees[n - 30..]));
-    assert!(avg(&shark_fees[n - 30..]) > avg(&shark_fees[..30]), "the informed trader pays more once the network has learned");
+    let m = noise_fees.len();
+    println!("average fee: informed {:.0} bps, noise {:.0} bps (last third of the run)", avg(&shark_fees[n * 2 / 3..]), avg(&noise_fees[m * 2 / 3..]));
+    assert_eq!(shark_fees[0], plasticity_net::BASE_FEE_BPS, "a new pool charges everyone the base fee");
+    // In this script every round moves 2%, so about half of the noise trades also settle toxic;
+    // the network can only separate the flows by size and trader record.
+    assert!(avg(&shark_fees[n * 2 / 3..]) > 1.5 * avg(&noise_fees[m * 2 / 3..]), "informed flow pays well above noise flow");
 }
 
 // --- cost ---------------------------------------------------------------------------------

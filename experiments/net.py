@@ -25,11 +25,12 @@ FIELDS = [                 # (name, thermometer bits); all read on-chain at swap
     ("size_bps", 14),      # trade size against the input reserve, basis points
     ("dev_bps", 12),       # pool price vs oracle price, basis points
     ("vol_bps", 12),       # pool price move since the last checkpoint, basis points
+    ("edge_bps", 12),      # the trader's gain against the oracle price at swap time (0 if none), basis points
     ("trader_trades", 5),  # this trader's settled trades
     ("trader_toxic", 4),   # of those, how many were toxic
 ]
 DIRECTION = 2              # one-hot: trade moves the pool price toward / away from the oracle
-N_IN = sum(b for _, b in FIELDS) + DIRECTION   # 49
+N_IN = sum(b for _, b in FIELDS) + DIRECTION   # 61
 
 
 def xorshift32(state):
@@ -101,7 +102,7 @@ def golden():
     w, bias = [0] * HIDDEN, BIAS0
     out = {"seed": SEED, "n_in": N_IN, "proj_masks": masks, "steps": []}
     for _ in range(400):
-        t = {"size_bps": nxt(20000), "dev_bps": nxt(5000), "vol_bps": nxt(5000),
+        t = {"size_bps": nxt(20000), "dev_bps": nxt(5000), "vol_bps": nxt(5000), "edge_bps": nxt(3000),
              "trader_trades": nxt(40), "trader_toxic": nxt(20), "away": nxt(2)}
         label = 1 if nxt(3) == 0 else -1
         h = hidden(encode(t))
@@ -119,7 +120,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["golden"]:
         json.dump(golden(), sys.stdout)
     else:
-        t = {"size_bps": 900, "dev_bps": 40, "vol_bps": 20, "trader_trades": 0, "trader_toxic": 0, "away": 0}
+        t = {"size_bps": 900, "dev_bps": 40, "vol_bps": 20, "edge_bps": 0, "trader_trades": 0, "trader_toxic": 0, "away": 0}
         h = hidden(encode(t))
         s0 = score([0] * HIDDEN, BIAS0, h)
         print("n_in", N_IN, "hidden", "".join(map(str, h)), "score", s0, "fee", fee_bps(s0))

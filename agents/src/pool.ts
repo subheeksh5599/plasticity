@@ -7,7 +7,7 @@ export const UNIT = 10_000_000n; // 7 decimals on both tokens
 
 export type Quote = {
   amount_out: bigint; fee_bps: number; score: number; hidden: bigint;
-  size_bps: number; dev_bps: number; vol_bps: number; trader_trades: number; trader_toxic: number; away: boolean;
+  size_bps: number; dev_bps: number; vol_bps: number; edge_bps: number; trader_trades: number; trader_toxic: number; away: boolean;
 };
 export type TradeRef = { id: bigint; trader: string; n: number };
 export type Trade = {
