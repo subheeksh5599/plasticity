@@ -1,56 +1,38 @@
-import { useEffect, useState } from "react";
-import { ROUTES, type Route } from "@/lib/commands";
+import { useEffect } from "react";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/toast";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppSidebar } from "@/components/app-sidebar";
+import { SiteHeader } from "@/components/site-header";
+import { useRoute } from "@/lib/router";
 import { startPolling } from "@/lib/store";
-import { StatusLine } from "@/components/StatusLine";
-import { Session } from "@/pages/Session";
+import { Overview } from "@/pages/Overview";
+import { TryPayment } from "@/pages/TryPayment";
 import { Approvals } from "@/pages/Approvals";
 import { Network } from "@/pages/Network";
 import { Policy } from "@/pages/Policy";
 
-const fromHash = (): Route => {
-  const r = location.hash.replace(/^#\/?/, "") as Route;
-  return ROUTES.includes(r) ? r : "session";
-};
+const PAGES = { overview: Overview, try: TryPayment, approvals: Approvals, network: Network, policy: Policy };
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(fromHash);
-
-  useEffect(() => {
-    startPolling();
-    const onHash = () => setRoute(fromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-
-  // ctrl+1..4 switches panes, like tmux windows
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey) return;
-      const i = Number(e.key) - 1;
-      if (i >= 0 && i < ROUTES.length) { e.preventDefault(); go(ROUTES[i]); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const go = (r: Route) => { location.hash = `/${r}`; };
+  const route = useRoute();
+  useEffect(() => { startPolling(); }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [route]);
+  const Page = PAGES[route];
 
   return (
-    <div className="flex h-dvh flex-col bg-paper text-ink">
-      <header className="flex h-10 shrink-0 items-center justify-between border-b px-4 text-[13px]">
-        <a href="/" className="flex items-center gap-2 no-underline">
-          <span className="grid size-5 place-items-center rounded-sm bg-lime font-sans text-[12px] font-medium text-[oklch(18%_0_0)]">P</span>
-          <span>plasticity</span>
-        </a>
-        <span className="text-dim">stellar testnet</span>
-      </header>
-      <main className="min-h-0 flex-1">
-        {route === "session" && <Session go={go} />}
-        {route === "approvals" && <Approvals />}
-        {route === "network" && <Network />}
-        {route === "policy" && <Policy />}
-      </main>
-      <StatusLine route={route} go={go} />
-    </div>
+    <TooltipProvider>
+      <Toaster>
+        <SidebarProvider>
+          <AppSidebar route={route} />
+          <SidebarInset>
+            <SiteHeader route={route} />
+            <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
+              <Page />
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+      </Toaster>
+    </TooltipProvider>
   );
 }
