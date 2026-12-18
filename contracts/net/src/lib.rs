@@ -1,4 +1,4 @@
-//! The Plasticity network: 49 input bits, 64 fixed hidden units, one learned output.
+//! The Plasticity network: 61 input bits, 64 fixed hidden units, one learned output.
 //!
 //! Integer only (Soroban rejects floating point). The hidden layer is a fixed ±1
 //! projection generated at compile time from a published seed and packed as one
@@ -21,9 +21,10 @@ pub const MAX_FEE_BPS: u32 = 1000;
 pub const SIZE_BITS: u32 = 14;
 pub const DEV_BITS: u32 = 12;
 pub const VOL_BITS: u32 = 12;
+pub const EDGE_BITS: u32 = 12;
 pub const TRADES_BITS: u32 = 5;
 pub const TOXIC_BITS: u32 = 4;
-pub const N_IN: u32 = SIZE_BITS + DEV_BITS + VOL_BITS + TRADES_BITS + TOXIC_BITS + 2; // 49
+pub const N_IN: u32 = SIZE_BITS + DEV_BITS + VOL_BITS + EDGE_BITS + TRADES_BITS + TOXIC_BITS + 2; // 61
 const IN_MASK: u64 = (1u64 << N_IN) - 1;
 
 /// What the network sees about one trade. Every field is read on-chain by the pool.
@@ -32,6 +33,8 @@ pub struct Inputs {
     pub size_bps: u32,
     pub dev_bps: u32,
     pub vol_bps: u32,
+    /// The trader's gain against the oracle price at swap time, before the fee; 0 if none.
+    pub edge_bps: u32,
     pub trader_trades: u32,
     pub trader_toxic: u32,
     /// The trade pushes the pool price further from the oracle price.
@@ -74,7 +77,7 @@ fn thermo(v: u32, bits: u32) -> u64 {
     (1u64 << n) - 1
 }
 
-/// Pack the inputs into the 49 input bits, LSB first, in spec order.
+/// Pack the inputs into the 61 input bits, LSB first, in spec order.
 pub fn encode(t: &Inputs) -> u64 {
     let mut x = 0u64;
     let mut at = 0;
@@ -82,6 +85,7 @@ pub fn encode(t: &Inputs) -> u64 {
         (t.size_bps, SIZE_BITS),
         (t.dev_bps, DEV_BITS),
         (t.vol_bps, VOL_BITS),
+        (t.edge_bps, EDGE_BITS),
         (t.trader_trades, TRADES_BITS),
         (t.trader_toxic, TOXIC_BITS),
     ] {
@@ -176,6 +180,7 @@ mod tests {
                 size_bps: t["size_bps"].as_u64().unwrap() as u32,
                 dev_bps: t["dev_bps"].as_u64().unwrap() as u32,
                 vol_bps: t["vol_bps"].as_u64().unwrap() as u32,
+                edge_bps: t["edge_bps"].as_u64().unwrap() as u32,
                 trader_trades: t["trader_trades"].as_u64().unwrap() as u32,
                 trader_toxic: t["trader_toxic"].as_u64().unwrap() as u32,
                 away: t["away"].as_u64().unwrap() == 1,
@@ -208,7 +213,7 @@ mod tests {
     #[test]
     fn learning_separates_two_patterns() {
         // toxic: big trade, far from oracle, pushing away; benign: small, near, toward.
-        let toxic = hidden(encode(&Inputs { size_bps: 3000, dev_bps: 900, vol_bps: 600, away: true, ..Default::default() }));
+        let toxic = hidden(encode(&Inputs { size_bps: 3000, dev_bps: 900, vol_bps: 600, edge_bps: 400, ..Default::default() }));
         let benign = hidden(encode(&Inputs { size_bps: 20, dev_bps: 5, vol_bps: 3, trader_trades: 9, ..Default::default() }));
         let mut w = Weights::default();
         assert_eq!(fee_bps(w.score(toxic)), BASE_FEE_BPS, "a new pool starts trusting");

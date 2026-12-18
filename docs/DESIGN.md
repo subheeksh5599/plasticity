@@ -10,7 +10,7 @@ is settled later against the oracle price, and the settlement is the training la
  swap(trader, token_in, amount_in, min_out)            settle(trader, n)   — anyone, after settle_ledgers
  ───────────────────────────────────────────            ─────────────────────────────────────────────
  read inputs from state, the trade, the oracle          read the oracle price now
- x  = encode(inputs)            49 bits                 pool_pnl = value of what the pool got
+ x  = encode(inputs)            61 bits                 pool_pnl = value of what the pool got
  h  = hidden(x)                 64 bits, fixed                   − value of what it gave, at that price
  s  = score(w, h)               integer                 label = +1 (toxic) if pool_pnl < 0, else −1
  fee = fee_bps(s)               30 … 1000 bps           w, bias ← learn(w, bias, h_stored, label)
@@ -27,6 +27,7 @@ network saw at swap time, even though the pool has moved since.
 | `size_bps` | `amount_in` against the input-side reserve | 14 |
 | `dev_bps` | pool price against Reflector's price | 12 |
 | `vol_bps` | pool price against the last checkpoint (rolled every `vol_window` ledgers) | 12 |
+| `edge_bps` | the trader's gain against Reflector's price at swap time, before the fee (0 if the trade loses) | 12 |
 | `trader_trades` | the trader's settled trades, stored by the pool | 5 |
 | `trader_toxic` | of those, how many settled toxic | 4 |
 | `away` | whether the trade pushes the pool price further from Reflector's | 2 (one-hot) |
@@ -39,8 +40,8 @@ own trade.
 
 | Layer | Shape | Values | Learns |
 |---|---|---|---|
-| Input | 49 bits | 0/1 | — |
-| Hidden | 64 units | each unit is a ±1 projection of the 49 bits, on when the sum ≥ 0 | no: fixed, generated from seed `0x504C4153` with xorshift32 |
+| Input | 61 bits | 0/1 | — |
+| Hidden | 64 units | each unit is a ±1 projection of the 61 bits, on when the sum ≥ 0 | no: fixed, generated from seed `0x504C4153` with xorshift32 |
 | Output | 64 weights + bias | `i32`, clamped to ±2000 | yes, on every settle that misses the margin |
 
 - **Score:** `bias + Σ (h_j ? w_j : −w_j)`.

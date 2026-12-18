@@ -125,6 +125,7 @@ pub struct Quote {
     pub size_bps: u32,
     pub dev_bps: u32,
     pub vol_bps: u32,
+    pub edge_bps: u32,
     pub trader_trades: u32,
     pub trader_toxic: u32,
     pub away: bool,
@@ -336,10 +337,20 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
     let (ra2, rb2) = if a_in { (ra + amount_in, rb - gross_out) } else { (ra - gross_out, rb + amount_in) };
     let away = ra2 > 0 && rb2 > 0 && (pool_price(ra2, rb2) - oracle).abs() > (p_now - oracle).abs();
 
+    // the trader's gain against the oracle price, before the fee, in B
+    let (value_in, value_out) =
+        if a_in { (amount_in * oracle / PRICE_ONE, gross_out) } else { (amount_in, gross_out * oracle / PRICE_ONE) };
+    let edge_bps = if value_in > 0 && value_out > value_in {
+        ((value_out - value_in) * BPS / value_in).min(u32::MAX as i128) as u32
+    } else {
+        0
+    };
+
     let inputs = Inputs {
         size_bps: (amount_in * BPS / r_in).min(u32::MAX as i128) as u32,
         dev_bps: bps_between(p_now, oracle),
         vol_bps: bps_between(p_now, checkpoint.0),
+        edge_bps,
         trader_trades: stats.trades,
         trader_toxic: stats.toxic,
         away,
@@ -355,6 +366,7 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
         size_bps: inputs.size_bps,
         dev_bps: inputs.dev_bps,
         vol_bps: inputs.vol_bps,
+        edge_bps,
         trader_trades: inputs.trader_trades,
         trader_toxic: inputs.trader_toxic,
         away,
