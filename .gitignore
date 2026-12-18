@@ -11,3 +11,6 @@ node_modules/
 __pycache__/
 .venv/
 archive/
+scripts/site/reskin.py
+dashboard/node_modules/
+scripts/site/art-out/
