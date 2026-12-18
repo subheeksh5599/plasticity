@@ -1,79 +1,86 @@
-import { useApp } from "@/lib/store";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AUTO_BAR } from "@/lib/net";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/kit/ui-patterns/page-header";
+import { Segmented } from "@/kit/ui-patterns/segmented";
+import { StatusBadge } from "@/kit/ui-patterns/status-badge";
+import { Widget } from "@/kit/widgets/widget";
+import { useAnswer } from "@/components/use-answer";
+import { usd } from "@/lib/features";
+import { go } from "@/lib/router";
+import { useApp, type Scored } from "@/lib/store";
 
-const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
+type View = "waiting" | "history";
+const time = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+function outcome(x: Scored) {
+  if (x.pays) return <StatusBadge tone="success">Paid on its own</StatusBadge>;
+  if (x.answered === 1) return <StatusBadge tone="info">Approved by you</StatusBadge>;
+  if (x.answered === -1) return <StatusBadge tone="danger">Rejected by you</StatusBadge>;
+  return <StatusBadge tone="warning">Waiting</StatusBadge>;
+}
 
 export function Approvals() {
   const scored = useApp((s) => s.scored);
-  const answer = useApp((s) => s.answer);
-  const log = useApp((s) => s.log);
+  const answer = useAnswer();
+  const [view, setView] = useState<View>("waiting");
   const waiting = scored.filter((x) => !x.pays && !x.answered);
-  const done = scored.filter((x) => x.pays || x.answered).slice(0, 30);
-
-  const act = (id: number, label: 1 | -1) => {
-    const st = answer(id, label);
-    if (st) log(st.changed ? "ok" : "sys", `#${id} ${label > 0 ? "approved" : "rejected"} from the approvals pane, bias ${st.biasBefore} to ${st.biasAfter}`);
-  };
+  const rows = view === "waiting" ? waiting : scored;
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-4 text-[13px]">
-      <h1 className="mb-1 text-ink">waiting for you</h1>
-      <p className="mb-4 text-dim">Payments that scored below the bar of {AUTO_BAR}. Your answer is the label the network learns from.</p>
-
-      {waiting.length === 0 ? (
-        <div className="rounded-md border border-dashed p-6 text-ink-2">
-          Nothing is waiting. Score a payment in the session pane with <code className="text-lime">pay 40 new</code>.
-        </div>
-      ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="border-b text-left text-dim">
-              <th className="py-2 pr-4 font-normal">id</th>
-              <th className="py-2 pr-4 font-normal">amount</th>
-              <th className="py-2 pr-4 font-normal">score</th>
-              <th className="py-2 pr-4 font-normal">why it asked</th>
-              <th className="py-2 font-normal"><span className="sr-only">answer</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {waiting.map((x) => (
-              <tr key={x.id} className="border-b align-top">
-                <td className="num py-3 pr-4">#{x.id}</td>
-                <td className="num py-3 pr-4">{usd(x.p.cents)}</td>
-                <td className="num py-3 pr-4 text-ask">{x.score}</td>
-                <td className="py-3 pr-4 text-ink-2">{x.why.length ? x.why.join("; ") : "score below the bar"}</td>
-                <td className="py-2">
-                  <div className="flex justify-end gap-2">
-                    <Button size="lg" onClick={() => act(x.id, 1)}>approve</Button>
-                    <Button size="lg" variant="outline" onClick={() => act(x.id, -1)}>reject</Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <h2 className="mt-8 mb-2 text-ink">history</h2>
-      {done.length === 0 ? (
-        <p className="text-dim">No decisions yet.</p>
-      ) : (
-        <table className="w-full border-collapse">
-          <tbody>
-            {done.map((x) => (
-              <tr key={x.id} className="border-b">
-                <td className="num py-2 pr-4 text-dim">#{x.id}</td>
-                <td className="num py-2 pr-4">{usd(x.p.cents)}</td>
-                <td className="num py-2 pr-4">{x.score}</td>
-                <td className={x.pays ? "py-2 text-ok" : x.answered === 1 ? "py-2 text-ok" : "py-2 text-bad"}>
-                  {x.pays ? "paid on its own" : x.answered === 1 ? "approved by you" : "rejected by you"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Approvals"
+        description="Payments the network was unsure about. Your answer trains it."
+        actions={
+          <Segmented
+            aria-label="Show"
+            value={view}
+            onChange={setView}
+            options={[{ value: "waiting", label: `Waiting (${waiting.length})` }, { value: "history", label: "History" }]}
+          />
+        }
+      />
+      <Widget className="py-0">
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-sm text-muted-foreground">{view === "waiting" ? "Nothing is waiting for you." : "No payments scored yet."}</p>
+            <Button variant="outline" onClick={() => go("try")}>Try a payment</Button>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="ps-5">Payment</TableHead>
+                <TableHead>Pay to</TableHead>
+                <TableHead className="text-end">Amount</TableHead>
+                <TableHead className="text-end">Score</TableHead>
+                <TableHead>Why</TableHead>
+                <TableHead className="pe-5 text-end">{view === "waiting" ? "Answer" : "Outcome"}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((x) => (
+                <TableRow key={x.id}>
+                  <TableCell className="ps-5"><span className="num">#{x.id}</span> <span className="text-muted-foreground">{time(x.t)}</span></TableCell>
+                  <TableCell className="font-medium">{x.payee}</TableCell>
+                  <TableCell className="num text-end">{usd(x.p.cents)}</TableCell>
+                  <TableCell className="num text-end">{x.score}</TableCell>
+                  <TableCell className="max-w-72 truncate text-muted-foreground">{x.why.join("; ") || "score below the bar"}</TableCell>
+                  <TableCell className="pe-5 text-end">
+                    {view === "waiting" ? (
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" onClick={() => answer(x.id, 1)}>Approve</Button>
+                        <Button size="sm" variant="outline" onClick={() => answer(x.id, -1)}>Reject</Button>
+                      </div>
+                    ) : outcome(x)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Widget>
     </div>
   );
 }
