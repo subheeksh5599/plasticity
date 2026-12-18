@@ -72,7 +72,8 @@ export async function invoke<T = unknown>(signer: Keypair, contract: string, met
   if (rpc.Api.isSimulationError(sim)) throw new ContractError(sim.error);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   prepared.sign(signer);
-  const sent = await server.sendTransaction(prepared);
+  // resending the same signed transaction is safe: the network answers DUPLICATE for the same hash
+  const sent = await withRetry(() => server.sendTransaction(prepared));
   if (sent.status === "ERROR") throw new Error(`send refused: ${sent.errorResult?.result().switch().name ?? "unknown"}`);
   for (let i = 0; i < 40; i++) {
     await sleep(1500);
@@ -89,7 +90,7 @@ export async function invoke<T = unknown>(signer: Keypair, contract: string, met
       // say why: replay the same call by simulation against the state that made it fail
       let why = "";
       try {
-        const again = await server.simulateTransaction(tx);
+        const again = await withRetry(() => server.simulateTransaction(tx));
         why = rpc.Api.isSimulationError(again) ? ` (${new ContractError(again.error).message})` : " (the state changed between simulation and the ledger)";
       } catch { /* keep the bare message */ }
       throw new Error(`transaction ${sent.hash} failed on chain${why}`);
@@ -100,17 +101,23 @@ export async function invoke<T = unknown>(signer: Keypair, contract: string, met
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Public RPCs answer 429 under bursts; retry with backoff. */
-export async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+/** Public RPCs answer 429 under bursts and sometimes never answer; time out and retry with backoff. */
+export async function withRetry<T>(fn: () => Promise<T>, timeoutMs = 20_000): Promise<T> {
   let last: unknown;
   for (const wait of [0, 600, 1500, 3500, 8000]) {
     if (wait) await sleep(wait);
+    let timer: NodeJS.Timeout | undefined;
     try {
-      return await fn();
+      return await Promise.race([
+        fn(),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`ETIMEDOUT after ${timeoutMs} ms`)), timeoutMs); }),
+      ]);
     } catch (e) {
       last = e;
       const msg = String((e as Error)?.message ?? e);
       if (!/429|503|502|ECONNRESET|ETIMEDOUT|fetch failed|socket/i.test(msg)) throw e;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw last;
