@@ -9,5 +9,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { proxy: { "/assets": "http://127.0.0.1:4310" } },
-  build: { outDir: "../site/dashboard", emptyOutDir: true },
+  build: {
+    outDir: "../site/dashboard",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 900,
+    rollupOptions: { output: { manualChunks: { stellar: ["@stellar/stellar-sdk"], charts: ["recharts"] } } },
+  },
 });

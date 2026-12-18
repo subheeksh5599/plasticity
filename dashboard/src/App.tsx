@@ -7,12 +7,13 @@ import { SiteHeader } from "@/components/site-header";
 import { useRoute } from "@/lib/router";
 import { startPolling } from "@/lib/store";
 import { Overview } from "@/pages/Overview";
-import { TryPayment } from "@/pages/TryPayment";
-import { Approvals } from "@/pages/Approvals";
+import { Trade } from "@/pages/Trade";
+import { Trades } from "@/pages/Trades";
 import { Network } from "@/pages/Network";
-import { Policy } from "@/pages/Policy";
+import { Runs } from "@/pages/Runs";
+import { Pool } from "@/pages/Pool";
 
-const PAGES = { overview: Overview, try: TryPayment, approvals: Approvals, network: Network, policy: Policy };
+const PAGES = { overview: Overview, trade: Trade, trades: Trades, network: Network, runs: Runs, pool: Pool };
 
 export default function App() {
   const route = useRoute();
@@ -25,9 +26,9 @@ export default function App() {
       <Toaster>
         <SidebarProvider>
           <AppSidebar route={route} />
-          <SidebarInset>
+          <SidebarInset className="min-w-0">
             <SiteHeader route={route} />
-            <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
+            <div className="mx-auto w-full min-w-0 max-w-7xl p-4 md:p-6">
               <Page />
             </div>
           </SidebarInset>

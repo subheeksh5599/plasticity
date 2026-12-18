@@ -1,80 +1,93 @@
+// Live state of the deployed pool: polled reads plus every swap and settle event since deploy.
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { getHealth, getLimits, getNetwork, type Health, type Limits, type Network } from "./rpc";
-import { AUTO_BAR, encode, fresh, hidden, learn, reasons, score, type Payment, type Weights } from "./net";
+import { Keypair } from "@stellar/stellar-sdk";
+import {
+  addr, balances, poolEvents, read, type Balances, type Config, type NetState, type SettleEvent, type SwapEvent,
+} from "./chain";
 
-export type Scored = { id: number; t: number; payee: string; p: Payment; score: number; pays: boolean; why: string[]; answered?: 1 | -1 };
-export type Step = {
-  t: number; id: number; label: 1 | -1; changed: boolean;
-  biasBefore: number; biasAfter: number; scoreBefore: number; scoreAfter: number;
-};
+export type Trade = SwapEvent & { settle: SettleEvent | null };
 
 type State = {
-  health: Health | null; network: Network | null; limits: Limits | null; chainError: string | null;
-  weights: Weights; scored: Scored[]; steps: Step[]; nextId: number;
+  latest: number | null;
+  chainError: string | null;
+  loaded: boolean;
+  reserves: [bigint, bigint] | null;
+  price: [bigint, bigint] | null; // pool, oracle (B per A, 14 decimals)
+  net: NetState | null;
+  config: Config | null;
+  trades: Trade[]; // newest first
+  settles: SettleEvent[]; // oldest first
+  cursor: string | null;
+  wallet: Keypair | null;
+  bal: Balances | null;
   refresh: () => Promise<void>;
-  scorePayment: (payee: string, p: Payment) => Scored;
-  answer: (id: number, label: 1 | -1) => Step | null;
-  reset: () => void;
+  refreshWallet: () => Promise<void>;
+  newWallet: () => void;
 };
 
-export const useApp = create<State>()(
-  persist(
-    (set, get) => ({
-      health: null, network: null, limits: null, chainError: null,
-      weights: fresh(), scored: [], steps: [], nextId: 1,
+const KEY = "plasticity.testnet.wallet";
+const saved = (() => {
+  try {
+    const s = localStorage.getItem(KEY);
+    return s ? Keypair.fromSecret(s) : null;
+  } catch {
+    return null;
+  }
+})();
 
-      refresh: async () => {
-        try {
-          set({ health: await getHealth(), chainError: null });
-        } catch (e) {
-          set({ chainError: e instanceof Error ? e.message : String(e) });
-        }
-      },
+export const useApp = create<State>()((set, get) => ({
+  latest: null, chainError: null, loaded: false,
+  reserves: null, price: null, net: null, config: null,
+  trades: [], settles: [], cursor: null,
+  wallet: saved, bal: null,
 
-      scorePayment: (payee, p) => {
-        const { weights, nextId } = get();
-        const s = score(weights, hidden(encode(p)));
-        const item: Scored = { id: nextId, t: Date.now(), payee, p, score: s, pays: s >= AUTO_BAR, why: reasons(p) };
-        set((st) => ({ scored: [item, ...st.scored].slice(0, 200), nextId: nextId + 1 }));
-        return item;
-      },
+  refresh: async () => {
+    try {
+      const [reserves, price, net, config, ev] = await Promise.all([
+        read<[bigint, bigint]>("reserves"),
+        read<[bigint, bigint]>("price"),
+        read<NetState>("net"),
+        get().config ? Promise.resolve(get().config!) : read<Config>("config"),
+        poolEvents(get().cursor),
+      ]);
+      const settles = [...get().settles, ...ev.settles];
+      const byKey = new Map(settles.map((s) => [`${s.trader}:${s.n}`, s]));
+      const old = get().trades.map((t) => (t.settle ? t : { ...t, settle: byKey.get(`${t.trader}:${t.n}`) ?? null }));
+      const fresh = ev.swaps.map((s) => ({ ...s, settle: byKey.get(`${s.trader}:${s.n}`) ?? null })).reverse();
+      set({
+        reserves, price, config, chainError: null, loaded: true, latest: ev.latest, cursor: ev.cursor,
+        net: { w: net.w.map(Number), bias: Number(net.bias), steps: Number(net.steps) },
+        trades: [...fresh, ...old], settles,
+      });
+    } catch (e) {
+      set({ chainError: (e as Error).message, loaded: true });
+    }
+  },
 
-      answer: (id, label) => {
-        const item = get().scored.find((x) => x.id === id);
-        if (!item || item.pays || item.answered) return null;
-        const h = hidden(encode(item.p));
-        const before = get().weights;
-        const { next, changed } = learn(before, h, label);
-        const step: Step = {
-          t: Date.now(), id, label, changed, biasBefore: before.bias, biasAfter: next.bias,
-          scoreBefore: score(before, h), scoreAfter: score(next, h),
-        };
-        set((st) => ({
-          weights: next,
-          steps: [step, ...st.steps].slice(0, 500),
-          scored: st.scored.map((x) => (x.id === id ? { ...x, answered: label } : x)),
-        }));
-        return step;
-      },
+  refreshWallet: async () => {
+    const w = get().wallet;
+    if (w) set({ bal: await balances(w.publicKey()) });
+  },
 
-      reset: () => set({ weights: fresh(), scored: [], steps: [], nextId: 1 }),
-    }),
-    { name: "plasticity-console-v2", partialize: (s) => ({ weights: s.weights, scored: s.scored, steps: s.steps, nextId: s.nextId }) },
-  ),
-);
+  newWallet: () => {
+    const kp = Keypair.random();
+    localStorage.setItem(KEY, kp.secret());
+    set({ wallet: kp, bal: null });
+  },
+}));
 
 let started = false;
-/** Network and limits once, then the ledger every 5 s; failed reads retry on the next tick. */
 export function startPolling() {
   if (started) return;
   started = true;
-  const once = async () => {
-    const st = useApp.getState();
-    if (!st.network) getNetwork().then((network) => useApp.setState({ network })).catch(() => {});
-    if (!st.limits) getLimits().then((limits) => useApp.setState({ limits })).catch(() => {});
-  };
-  once();
-  useApp.getState().refresh();
-  setInterval(() => { useApp.getState().refresh(); once(); }, 5000);
+  const tick = () => { void useApp.getState().refresh(); void useApp.getState().refreshWallet(); };
+  tick();
+  setInterval(tick, 10_000);
 }
+
+/** The trader's record as the pool stores it. */
+export const traderStats = (trader: string) => read<{ trades: number; toxic: number }>("trader", addr(trader));
+
+// ---- derived ---------------------------------------------------------------------------------
+
+export const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);

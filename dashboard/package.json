@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "vite --port 5174",
     "build": "tsc -p tsconfig.json && vite build",
-    "test": "node --experimental-strip-types test/net.test.ts",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
     "preview": "vite preview --port 5174"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
+    "@stellar/stellar-sdk": "~16.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.560.0",

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, BrainCircuitIcon, FlaskConicalIcon, InboxIcon, LayoutDashboardIcon, ShieldCheckIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowLeftRightIcon, BrainCircuitIcon, FlaskConicalIcon, LayoutDashboardIcon, ListIcon, ShieldCheckIcon } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
@@ -7,10 +7,11 @@ import { href, ROUTES, type Route } from "@/lib/router";
 
 const ICONS: Record<Route, React.ComponentType> = {
   overview: LayoutDashboardIcon,
-  try: FlaskConicalIcon,
-  approvals: InboxIcon,
+  trade: ArrowLeftRightIcon,
+  trades: ListIcon,
   network: BrainCircuitIcon,
-  policy: ShieldCheckIcon,
+  runs: FlaskConicalIcon,
+  pool: ShieldCheckIcon,
 };
 
 export function AppSidebar({ route }: { route: Route }) {
