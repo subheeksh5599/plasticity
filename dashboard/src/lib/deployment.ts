@@ -1,8 +1,37 @@
-// The deployed policy's ids, read from the deploy script's record at build time.
-// Until the policy is deployed the record does not exist and every page says so.
-type Record = { network: string; policy?: string; account?: string; deployedLedger?: number; token?: string };
+// The deployed pool, read from the deploy script's record at build time.
+import record from "../../../deployments.testnet.json";
 
-const found = import.meta.glob<{ default: Record }>("../../../deployments.testnet.json", { eager: true });
-const first = Object.values(found)[0]?.default;
+export type Deployment = {
+  network: string;
+  pool: string;
+  tokenA: { code: string; contract: string };
+  tokenB: { code: string; issuer: string; contract: string };
+  oracle: { contract: string; asset: string; decimals: number; name: string };
+  lp: string;
+  agents: Record<string, string>;
+  deployedLedger: number;
+  seed: { xlm: number; pusd: number; price: string };
+  wasmSha256: string;
+  wasmBytes: number;
+};
 
-export const deployment: Record | null = first && first.policy ? first : null;
+export const deployment = record as Deployment;
+
+export const EXPLORER = "https://stellar.expert/explorer/testnet";
+export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
+export const contractUrl = (id: string) => `${EXPLORER}/contract/${id}`;
+export const accountUrl = (id: string) => `${EXPLORER}/account/${id}`;
+
+const roles = new Map(Object.entries(deployment.agents).map(([name, a]) => [a, name]));
+
+export type RoleKind = "arb" | "noise" | "keeper" | "you" | "visitor";
+
+/** Who a trader is: one of our agents by name, you, or another visitor. */
+export function roleOf(trader: string, me?: string | null): { name: string; kind: RoleKind } {
+  if (me && trader === me) return { name: "You", kind: "you" };
+  const n = roles.get(trader);
+  if (!n) return { name: `Visitor ${trader.slice(0, 4)}…${trader.slice(-4)}`, kind: "visitor" };
+  return { name: n === "arb" ? "Arbitrage agent" : n === "keeper" ? "Keeper" : `Noise trader ${n.slice(-1)}`, kind: n === "arb" ? "arb" : n === "keeper" ? "keeper" : "noise" };
+}
+
+export const short = (s: string, n = 4) => `${s.slice(0, n)}…${s.slice(-n)}`;

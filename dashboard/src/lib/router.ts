@@ -2,10 +2,11 @@ import { useSyncExternalStore } from "react";
 
 export const ROUTES = {
   overview: "Overview",
-  try: "Try a payment",
-  approvals: "Approvals",
+  trade: "Trade",
+  trades: "Trades",
   network: "Network",
-  policy: "Policy",
+  runs: "Testnet runs",
+  pool: "Pool",
 } as const;
 export type Route = keyof typeof ROUTES;
 

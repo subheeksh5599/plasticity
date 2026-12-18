@@ -1,83 +1,53 @@
-// The Plasticity network, TypeScript copy of experiments/net.py (the spec).
-// Integer only. test/net.test.ts checks it bit for bit against the Python golden vectors.
+// A separate TypeScript copy of the network (experiments/net.py is the spec), used by the audit.
+// test/net.test.ts checks it against the spec's golden vectors bit for bit.
+export const HIDDEN = 64, MARGIN = 60, STEP = 1, CLAMP = 2000, BIAS0 = -300, BASE = 30, MAX = 1000;
+export const SEED = 0x504c4153, N_IN = 61;
+export const FIELDS: [string, number][] = [
+  ["size_bps", 14], ["dev_bps", 12], ["vol_bps", 12], ["edge_bps", 12], ["trader_trades", 5], ["trader_toxic", 4],
+];
 
-export const HIDDEN = 64;
-export const SEED = 0x504c4153; // "PLAS"
-export const AUTO_BAR = 200;
-export const MARGIN = 60;
-export const STEP = 4;
-export const CLAMP = 2000;
-export const BIAS0 = -200;
+const xorshift32 = (s: number) => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; return s >>> 0; };
 
-export const FIELDS = [
-  { key: "seen", bits: 6, label: "times this payee was paid" },
-  { key: "cents", bits: 16, label: "amount in cents" },
-  { key: "ratio_x4", bits: 8, label: "amount vs usual, x4" },
-  { key: "calls_hour", bits: 7, label: "payments this hour" },
-  { key: "new_today", bits: 4, label: "new payees today" },
-] as const;
-export const HOUR_BLOCKS = 6;
-export const N_IN = FIELDS.reduce((n, f) => n + f.bits, 0) + HOUR_BLOCKS; // 47
-
-export type Payment = { seen: number; cents: number; ratio_x4: number; calls_hour: number; new_today: number; hour: number };
-export type Weights = { w: number[]; bias: number };
-
-export function xorshift32(s: number): number {
-  s ^= s << 13; s >>>= 0;
-  s ^= s >>> 17;
-  s ^= s << 5; s >>>= 0;
-  return s >>> 0;
-}
-
-export const PROJ: number[][] = (() => {
+/** The fixed hidden layer: bit i of unit j is 1 when that weight is +1. */
+export const PROJ: bigint[] = (() => {
+  const out: bigint[] = [];
   let s = SEED;
-  const rows: number[][] = [];
   for (let j = 0; j < HIDDEN; j++) {
-    const row: number[] = [];
-    for (let i = 0; i < N_IN; i++) { s = xorshift32(s); row.push(s >>> 31 ? 1 : -1); }
-    rows.push(row);
+    let m = 0n;
+    for (let i = 0; i < N_IN; i++) { s = xorshift32(s); if (s >>> 31) m |= 1n << BigInt(i); }
+    out.push(m);
   }
-  return rows;
+  return out;
 })();
 
-export function encode(p: Payment): number[] {
-  const x: number[] = [];
-  for (const f of FIELDS) {
-    const v = Math.trunc(p[f.key]);
-    for (let k = 0; k < f.bits; k++) x.push(v >= 2 ** k ? 1 : 0);
+const IN_MASK = (1n << BigInt(N_IN)) - 1n;
+const popcount = (v: bigint) => { let c = 0; while (v) { v &= v - 1n; c++; } return c; };
+
+export function encode(t: Record<string, number | boolean>): bigint {
+  let x = 0n, at = 0n;
+  for (const [name, bits] of FIELDS) {
+    const v = Number(t[name]);
+    for (let k = 0; k < bits; k++) if (v >= 2 ** k) x |= 1n << (at + BigInt(k));
+    at += BigInt(bits);
   }
-  const hour = new Array(HOUR_BLOCKS).fill(0);
-  hour[Math.floor((((Math.trunc(p.hour) % 24) + 24) % 24) / 4)] = 1;
-  return x.concat(hour);
+  return x | ((t.away ? 2n : 1n) << at);
 }
 
-export function hidden(x: number[]): number[] {
-  return PROJ.map((row) => (row.reduce((s, r, i) => s + (x[i] ? r : -r), 0) >= 0 ? 1 : 0));
-}
+export const hidden = (x: bigint) =>
+  PROJ.reduce((h, m, j) => (2 * popcount(~(x ^ m) & IN_MASK) - N_IN >= 0 ? h | (1n << BigInt(j)) : h), 0n);
 
-export function score({ w, bias }: Weights, h: number[]): number {
-  return w.reduce((s, wi, j) => s + (h[j] ? wi : -wi), bias);
-}
-
+const on = (h: bigint, j: number) => ((h >> BigInt(j)) & 1n) === 1n;
 const clamp = (v: number) => Math.max(-CLAMP, Math.min(CLAMP, v));
 
-export function learn(weights: Weights, h: number[], label: 1 | -1): { next: Weights; changed: boolean } {
-  // margin measured from the auto bar: approvals must clear it by MARGIN, rejections fall below it by MARGIN
-  if (label * (score(weights, h) - AUTO_BAR) >= MARGIN) return { next: weights, changed: false };
+export const score = (w: number[], bias: number, h: bigint) => w.reduce((s, wj, j) => s + (on(h, j) ? wj : -wj), bias);
+export const fee = (s: number) => Math.min(MAX, BASE + Math.floor(Math.max(0, s) / 2));
+
+/** One learning step; returns the new weights and bias, and whether anything changed. */
+export function learn(w: number[], bias: number, h: bigint, label: number) {
+  if (label * score(w, bias, h) >= MARGIN) return { w, bias, changed: false };
   return {
-    next: { w: weights.w.map((wi, j) => clamp(wi + label * STEP * (h[j] ? 1 : -1))), bias: clamp(weights.bias + label * STEP) },
+    w: w.map((wj, j) => clamp(wj + label * STEP * (on(h, j) ? 1 : -1))),
+    bias: clamp(bias + label * STEP),
     changed: true,
   };
-}
-
-export const fresh = (): Weights => ({ w: new Array(HIDDEN).fill(0), bias: BIAS0 });
-
-/** The input bits that pushed the score down the most, as plain reasons. */
-export function reasons(p: Payment): string[] {
-  const out: string[] = [];
-  if (p.seen === 0) out.push("this payee was never paid before");
-  if (p.ratio_x4 > 12) out.push(`the amount is ${(p.ratio_x4 / 4).toFixed(1)}x its usual`);
-  if (p.calls_hour > 20) out.push(`${p.calls_hour} payments in the last hour`);
-  if (p.new_today > 2) out.push(`${p.new_today} new payees today`);
-  return out;
 }
