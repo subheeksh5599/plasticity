@@ -15,3 +15,5 @@ scripts/site/reskin.py
 dashboard/node_modules/
 scripts/site/art-out/
 dashboard/.hallmark/
+target/
+test_snapshots/
