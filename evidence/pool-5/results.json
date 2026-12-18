@@ -1,0 +1,56 @@
+{
+  "readAt": "2026-12-18T16:43:55.592Z",
+  "readAtLedger": 6317715,
+  "pool": "CCKJFYDSE46M242YB7EUBGYRGBTEFO644Z45MBLWEJITNCNA4A75KNID",
+  "explorer": "https://stellar.expert/explorer/testnet/contract/CCKJFYDSE46M242YB7EUBGYRGBTEFO644Z45MBLWEJITNCNA4A75KNID",
+  "trades": 207,
+  "settled": 178,
+  "learningSteps": 64,
+  "toxic": 69,
+  "bias": -290,
+  "avgFeeToxic": 56,
+  "avgFeeBenign": 34.4,
+  "avgFeeToxicLaterHalf": 79.8,
+  "avgFeeBenignLaterHalf": 36.8,
+  "arbPassesFromAgentLog": 40,
+  "byRole": [
+    {
+      "role": "arb",
+      "trades": 77,
+      "settled": 68,
+      "toxic": 52,
+      "avgFeeBps": 56.8,
+      "avgFeeFirstHalf": 43.1,
+      "avgFeeSecondHalf": 70.1,
+      "poolPnl": -3.3616971,
+      "feesAboveBase": 1.285699
+    },
+    {
+      "role": "noise",
+      "trades": 130,
+      "settled": 110,
+      "toxic": 17,
+      "avgFeeBps": 35.7,
+      "avgFeeFirstHalf": 30.3,
+      "avgFeeSecondHalf": 41,
+      "poolPnl": 7.349412,
+      "feesAboveBase": 0.2786675
+    }
+  ],
+  "feesAboveBaseOnToxic": 1.120081,
+  "feesAboveBaseOnBenign": 0.1978227,
+  "poolLossOnToxic": -4.1830638,
+  "lossRecoveredShare": 26.8,
+  "firstSwapTx": "8ba9135aaeb26f5ee5d6783d07f5557b2c79dd907b1f0f14de716b81b032add1",
+  "lastSettleTx": "9d1d21cb4cf505ebc620218e79058cb24e634c3d0cb2f80b5a02f212bf319fb0",
+  "swapCost": {
+    "tx": "af4636d253a98680cb263db887d000c102e4f07622cc9d2fa0a40aca09d20439",
+    "instructions": 2741503,
+    "feeChargedStroops": 1284985
+  },
+  "settleCost": {
+    "tx": "9d1d21cb4cf505ebc620218e79058cb24e634c3d0cb2f80b5a02f212bf319fb0",
+    "instructions": 2448911,
+    "feeChargedStroops": 11425
+  }
+}
