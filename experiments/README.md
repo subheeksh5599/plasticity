@@ -1,13 +1,13 @@
-# Experiments (developer test only)
+# Experiments
 
-This folder is not evidence. Every result the project reports comes from real runs on Stellar testnet (see [EVIDENCE](../docs/EVIDENCE.md#live-results)).
-
-`learning_sim.py` is a plain-Python copy of the integer network and learning rule. It has two jobs:
-
-1. **Differential test.** The Rust crate is checked against it bit for bit, on random inputs and learning sequences, so the contract and an independent implementation compute the same scores and the same weight updates.
-2. **Picking a starting setting.** `sweep.py` was used once to pick the starting STEP, auto bar and margin. It uses a scripted owner, so its numbers are not quoted anywhere as results.
+`net.py` is the reference copy of the network: the spec the contract and the dashboard follow.
+It has no dependencies.
 
 ```
-python3 experiments/learning_sim.py
-python3 experiments/sweep.py
+python3 experiments/net.py           # one example trade: hidden units, score, fee
+python3 experiments/net.py golden    # 400 learning steps as JSON, the vectors the Rust test compares against
 ```
+
+`cargo test -p plasticity-net` runs it and checks the Rust crate against it bit for bit:
+the hidden layer, then every score, fee, learning decision, bias and weight sum. A Python copy
+is a test, not evidence; results come from testnet (see [EVIDENCE](../docs/EVIDENCE.md)).

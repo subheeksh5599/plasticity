@@ -1,17 +1,68 @@
-# Plasticity: build plan
+# Build and run
 
-The first cut is due **20 December 2026**: the network learning on testnet inside a smart account, with an agent paying. The final version is due **28 December 2026**: the x402 agent, the owner app, replay and measured costs.
+Everything runs on Stellar testnet. No step spends real money.
 
-| # | Step | Ships | Accepted when |
-|---|---|---|---|
-| 1 | Workspace | Cargo workspace (`plasticity-net`, `plasticity-policy`); `soroban-sdk` 30; the smart-account library pinned at a fixed commit | `cargo test` runs green |
-| 2 | Network crate | Integer forward pass and learning step, `no_std` | Differential test: Rust and the Python copy in `experiments/` agree bit for bit on 10,000 random inputs and learning sequences |
-| 3 | Cost | Soroban budget tests | Instructions per score and per learning step are printed; both are far under 400M |
-| 4 | Policy | Inputs from storage, `NeedsOwner`, `propose`, `reject`, owner co-sign learning, events | Tests through the real `__check_auth`: low score refused; owner co-sign allows and learns; agent cannot `reject`; weights change only on owner answers |
-| 5 | Bypasses | Rule set and tests for `approve`, `execute`, other rules, muxed payees | Each one is refused or scored |
-| 6 | Testnet | Policy deployed; ids in `deployments.testnet.json` | Ids resolve on the explorer; a scripted learn round trip succeeds |
-| 7 | Agent | A real AI agent paying live third-party x402 services on Stellar testnet from the smart account | A paid call settles; a refused call files a request; transactions on the explorer |
-| 8 | Owner app | Passkey approvals, requests with Approve / Reject, reasons, questions-per-hour chart read from policy events, weight history | The demo in PITCH runs in a browser with explorer links |
-| 9 | Live run | The agent runs for a real session with the owner answering on a phone, plus hijack attempts through injected instructions | Results in EVIDENCE "Live results", every figure with a transaction link |
-| 10 | Replay | A script that rebuilds the weights from events and recomputes a score | It matches `weights(account)` and `score(...)` on testnet |
-| 11 | Final | README with real ids, transactions, test counts and costs | A fresh clone builds and every command prints what the README shows |
+## Requirements
+
+| Tool | Used for |
+|---|---|
+| Rust (stable) with the `wasm32v1-none` target | the network crate and the pool contract |
+| `stellar` CLI 23+ | building, deploying, funding testnet accounts |
+| Python 3 | the reference network (`experiments/net.py`), used by the Rust tests |
+| Node 22+ | the agents, keeper, report and live checks |
+
+## Test
+
+```
+cargo test --workspace                 # network = spec bit for bit; 12 pool tests incl. a market run and measured cost
+cd agents && npm ci && npm run typecheck && npm test
+```
+
+CI runs both on every push (`.github/workflows/ci.yml`), and fails if the Wasm reaches the 131,072-byte limit.
+
+## Deploy
+
+```
+scripts/deploy-testnet.sh              # prints the plan, spends nothing
+scripts/deploy-testnet.sh --yes        # deploys
+```
+
+What `--yes` does:
+
+1. Builds the pool Wasm.
+2. Creates and friendbot-funds the deployer, issuer, LP, three noise traders, the arbitrage agent and the keeper.
+3. Issues the test dollar `PUSD`, deploys its Stellar Asset Contract, and gives each trading account 100,000 PUSD.
+4. Reads Reflector's live XLM/USD price.
+5. Deploys the pool: XLM/PUSD, oracle = Reflector testnet `CCYOZJCO…RN63`, settle delay 60 ledgers, max price age 900 s, volatility window 12 ledgers.
+6. Seeds 5,000 XLM and the matching PUSD at Reflector's price.
+
+It writes `deployments.testnet.json` (public addresses, Wasm hash) and `agents/.env`
+(testnet secrets, gitignored, mode 600).
+
+## Run the market
+
+```
+cd agents
+npm run agents                         # all five: noise-1..3, arb, keeper
+npm run agents -- keeper               # just the keeper; anyone can run one
+```
+
+Every action prints with its explorer link and is appended to `agents/runs/<date>.jsonl`.
+
+| Agent | What it does |
+|---|---|
+| `noise-1..3` | random side, 5–80 XLM, every 20–70 s |
+| `arb` | every 8–15 s: if the pool is more than 35 bps off Reflector's price, quotes 80% of the trade back to that price and takes it only if the quoted fee still leaves a profit |
+| `keeper` | reads swap and settle events from the chain and settles every matured trade |
+
+## Check it
+
+```
+npm run verify                         # triggers each reachable refusal on the live pool, by simulation
+npm run report                         # results from the pool's on-chain events
+npm run report -- --write              # also writes docs/live-results.json
+```
+
+`report` reads nothing from the agents' logs. It pages the pool's `swap` and `settle` events
+from the RPC, groups trades by agent role, and reads the declared instructions and fee of the
+latest swap and settle transactions.

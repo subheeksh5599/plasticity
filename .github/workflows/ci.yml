@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Network crate matches the Python spec, pool tests
+        run: cargo test --workspace
+      - name: Contract builds to Wasm under the size limit
+        run: |
+          cargo build -p plasticity-pool --target wasm32v1-none --release
+          size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
+          echo "wasm: $size bytes"
+          test "$size" -lt 131072
+
+  agents:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agents
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agents/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
