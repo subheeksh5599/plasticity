@@ -43,7 +43,7 @@ The owner's answer is the label: approve = +1, reject = −1.
 
 ```
 s = score(h)
-if label * s < MARGIN:
+if label * (s - AUTO_BAR) < MARGIN:      # margin measured from the auto bar
     for j in 0..64:  w_j += label * STEP * (h_j ? 1 : -1)   (clamped to ±2000)
     bias += label * STEP
 ```
