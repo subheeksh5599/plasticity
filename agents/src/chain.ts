@@ -28,6 +28,7 @@ export const deployment: Deployment = JSON.parse(
 export const addr = (a: string) => new Address(a).toScVal();
 export const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
 export const u64 = (v: bigint | number) => nativeToScVal(BigInt(v), { type: "u64" });
+export const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 
 /** Pool error codes, from contracts/pool/src/lib.rs. */
 export const POOL_ERRORS: Record<number, string> = {
@@ -84,7 +85,15 @@ export async function invoke<T = unknown>(signer: Keypair, contract: string, met
         ledger: got.ledger,
       };
     }
-    if (got.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`transaction ${sent.hash} failed on chain`);
+    if (got.status === rpc.Api.GetTransactionStatus.FAILED) {
+      // say why: replay the same call by simulation against the state that made it fail
+      let why = "";
+      try {
+        const again = await server.simulateTransaction(tx);
+        why = rpc.Api.isSimulationError(again) ? ` (${new ContractError(again.error).message})` : " (the state changed between simulation and the ledger)";
+      } catch { /* keep the bare message */ }
+      throw new Error(`transaction ${sent.hash} failed on chain${why}`);
+    }
   }
   throw new Error(`transaction ${sent.hash} not confirmed in 60 s`);
 }

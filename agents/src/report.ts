@@ -3,55 +3,14 @@
 //
 //   npm run report            prints a summary
 //   npm run report -- --write also writes docs/live-results.json for the README and dashboard
-import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { deployment, EXPLORER, latestLedger, server, withRetry } from "./chain.ts";
-
-type Swap = { id: number; trader: string; role: string; a_in: boolean; amount_in: bigint; amount_out: bigint; fee_bps: number; score: number; ledger: number; tx: string };
-type Settle = { id: number; pool_pnl: bigint; label: number; learned: boolean; bias: number; ledger: number; tx: string };
+import { deployment, EXPLORER, server, withRetry } from "./chain.ts";
+import { poolEvents, type SwapEvent as Swap } from "./events.ts";
 
 const roleOf = new Map<string, string>(Object.entries(deployment.agents).map(([name, a]) => [a, name.startsWith("noise") ? "noise" : name]));
+const role = (trader: string) => roleOf.get(trader) ?? "outside";
 const BASE = 30;
-
-async function events() {
-  const latest = await latestLedger();
-  // RPC keeps about 7 days of events; start at the deploy ledger or the oldest retained one
-  const health = await withRetry(() => server.getHealth());
-  let start = Math.max(deployment.deployedLedger, health.oldestLedger);
-  const swaps: Swap[] = [];
-  const settles: Settle[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    const page = await withRetry(() =>
-      server.getEvents(
-        cursor
-          ? { cursor, filters: [{ type: "contract", contractIds: [deployment.pool] }], limit: 200 }
-          : { startLedger: start, filters: [{ type: "contract", contractIds: [deployment.pool] }], limit: 200 },
-      ),
-    );
-    for (const e of page.events) {
-      const topics = e.topic.map((t: xdr.ScVal) => scValToNative(t));
-      const v = scValToNative(e.value) as Record<string, unknown>;
-      if (topics[0] === "swap") {
-        const trader = String(topics[2]);
-        swaps.push({
-          id: Number(topics[1]), trader, role: roleOf.get(trader) ?? "outside", a_in: Boolean(v.a_in),
-          amount_in: BigInt(v.amount_in as bigint), amount_out: BigInt(v.amount_out as bigint),
-          fee_bps: Number(v.fee_bps), score: Number(v.score), ledger: e.ledger, tx: e.txHash,
-        });
-      } else if (topics[0] === "settle") {
-        settles.push({
-          id: Number(topics[1]), pool_pnl: BigInt(v.pool_pnl as bigint), label: Number(v.label),
-          learned: Boolean(v.learned), bias: Number(v.bias), ledger: e.ledger, tx: e.txHash,
-        });
-      }
-    }
-    if (page.events.length < 200) break;
-    cursor = page.cursor;
-  }
-  return { swaps, settles, latest };
-}
 
 /** A fee's value in PUSD: on the input side it is a slice of the input, priced at the trade's own rate. */
 function feeValue(s: Swap, bps: number) {
@@ -73,16 +32,16 @@ async function cost(hash: string | undefined) {
   return { tx: hash, instructions: r.instructions(), feeChargedStroops: Number(got.resultXdr.feeCharged().toBigInt()) };
 }
 
-const { swaps, settles, latest } = await events();
+const { swaps, settles, latest } = await poolEvents();
 const settledBy = new Map(settles.map((s) => [s.id, s]));
-const roles = [...new Set(swaps.map((s) => s.role))].sort();
+const roles = [...new Set(swaps.map((s) => role(s.trader)))].sort();
 
-const byRole = roles.map((role) => {
-  const mine = swaps.filter((s) => s.role === role);
+const byRole = roles.map((r) => {
+  const mine = swaps.filter((s) => role(s.trader) === r);
   const done = mine.filter((s) => settledBy.has(s.id));
   const half = Math.floor(mine.length / 2);
   return {
-    role,
+    role: r,
     trades: mine.length,
     settled: done.length,
     toxic: done.filter((s) => settledBy.get(s.id)!.label === 1).length,

@@ -3,7 +3,8 @@
 //
 //   npm run verify
 import { Keypair } from "@stellar/stellar-sdk";
-import { addr, ContractError, deployment, i128, read, u64 } from "./chain.ts";
+import { addr, ContractError, deployment, i128, read, u32 } from "./chain.ts";
+import { poolEvents } from "./events.ts";
 import { pool } from "./pool.ts";
 
 const P = deployment.pool;
@@ -13,32 +14,21 @@ const trader = deployment.agents["noise-1"];
 
 type Case = { name: string; expect: string; run: () => Promise<unknown> };
 
-const count = await pool.trades();
 const cases: Case[] = [
-  { name: "settle a trade that does not exist", expect: "NoSuchTrade", run: () => read(P, "settle", u64(count + 1000n)) },
+  { name: "settle a trade that does not exist", expect: "NoSuchTrade", run: () => read(P, "settle", addr(stranger), u32(0)) },
   { name: "swap a token the pool does not hold", expect: "UnknownToken", run: () => read(P, "quote", addr(trader), addr(deployment.oracle.contract), i128(10_000_000n)) },
   { name: "swap zero", expect: "BadAmount", run: () => read(P, "quote", addr(trader), addr(A), i128(0n)) },
   { name: "ask more out than the pool gives", expect: "Slippage", run: () => read(P, "swap", addr(trader), addr(A), i128(10_000_000n), i128(10n ** 15n)) },
   { name: "withdraw shares you do not own", expect: "NotEnoughShares", run: () => read(P, "withdraw", addr(stranger), i128(1n)) },
 ];
 
-// the newest trade that has not matured yet, if any, must refuse to settle
-if (count > 0n) {
-  const t = await pool.trade(count - 1n);
-  const { settle_ledgers } = await pool.config();
-  const ledger = (await import("./chain.ts")).latestLedger;
-  if (t && !t.settled && (await ledger()) < t.ledger + settle_ledgers) {
-    cases.push({ name: `settle #${count - 1n} before its delay`, expect: "TooEarly", run: () => read(P, "settle", u64(count - 1n)) });
-  }
-  // the oldest settled trade must refuse a second settle
-  for (let id = 0n; id < count; id++) {
-    const old = await pool.trade(id);
-    if (old?.settled) {
-      cases.push({ name: `settle #${id} a second time`, expect: "AlreadySettled", run: () => read(P, "settle", u64(id)) });
-      break;
-    }
-  }
-}
+// from the chain's own events: one settled trade (must refuse a second settle) and one not yet mature
+const { swaps, settles, latest } = await poolEvents();
+const { settle_ledgers } = await pool.config();
+const settled = settles[0];
+if (settled) cases.push({ name: `settle #${settled.id} a second time`, expect: "AlreadySettled", run: () => read(P, "settle", addr(settled.trader), u32(settled.n)) });
+const fresh = [...swaps].reverse().find((s) => latest < s.ledger + settle_ledgers && !settles.some((x) => x.trader === s.trader && x.n === s.n));
+if (fresh) cases.push({ name: `settle #${fresh.id} before its delay`, expect: "TooEarly", run: () => read(P, "settle", addr(fresh.trader), u32(fresh.n)) });
 
 let failed = 0;
 for (const c of cases) {
