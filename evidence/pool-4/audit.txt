@@ -1,0 +1,2 @@
+final bias -300, weights range -96..128; contract net(): bias -300, 10 steps
+every score, fee, learning step and the final weights match the independent replay
