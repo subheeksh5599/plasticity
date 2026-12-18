@@ -71,13 +71,13 @@ learns later.
 | Key | Kind | Why |
 |---|---|---|
 | `Config`, `Reserves`, `Net`, `NextId`, `Checkpoint`, `TotalShares` | instance | read on every swap |
-| `Trade(trader, n)` | persistent | keyed per trader, so two traders swapping in the same ledger never write the same entry |
+| `Trade(trader, n)` | persistent, never extended | keyed per trader, so two traders swapping in the same ledger never write the same entry; keeps the network's minimum persistent lifetime, which outlasts the settle delay many times over, so a swap pays no extra rent |
 | `TraderNext(trader)`, `Trader(trader)`, `Shares(provider)` | persistent | per account |
 
 The per-trader trade key comes from a testnet failure: with a global `Trade(next_id)` key,
 two agents that simulated in the same ledger both declared the same entry, and the second
 transaction failed with "access outside of the footprint". Pool `CA34V5ZU…7TVS` was the
-first deployment and holds that run. `CB4ITYQZ…4IGO` is the fixed pool.
+first deployment and holds that run. `CB4ITYQZ…4IGO` was the first pool with the fix. Up to pool 5 each trade was extended to 30 days, which was most of a swap's fee; pool 6 dropped the extension and the swap fee fell from 0.128 to 0.032 XLM.
 
 ## Refusals
 
