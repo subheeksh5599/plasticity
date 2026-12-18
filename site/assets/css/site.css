@@ -1,0 +1,24 @@
+/* site overrides */
+html{scroll-behavior:smooth}
+/* The removed announcement banner collapsed to 0 with margin-bottom:-8px,
+   pulling everything up 8px. Keep that offset without the banner. */
+body > a#home { display: block; margin-top: -8px; }
+/* form styles */
+.fForm { width: 100% !important; }
+#LblcompanyWebsite, #companyWebsite { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+#maplesyrup, label[for=maplesyrup] { display: none !important; }
+
+/* case-study photos removed: fill the cover with the page's own card artwork */
+.c-module__063x__imageWrap { background: #191919 url("../img/img-067.png") center / cover no-repeat; }
+article[aria-label="Poka"] .c-module__063x__imageWrap,
+article[aria-label="Paramount"] .c-module__063x__imageWrap { background-image: url("../img/img-112.png"); }
+article[aria-label="Dior"] .c-module__063x__imageWrap,
+article[aria-label="Hireology"] .c-module__063x__imageWrap { background-image: url("../img/img-068.png"); }
+
+/* Wordmark collapses to a single "L" tile once the header is scrolled */
+.brand-mark { opacity: 0; transition: opacity .3s linear; }
+.brand-word { transition: opacity .3s linear; }
+@media (min-width: 1100px) {
+  .scrolled .brand-mark { opacity: 1; }
+  .scrolled .brand-word { opacity: 0; }
+}
