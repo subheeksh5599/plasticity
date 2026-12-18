@@ -94,7 +94,7 @@ fn a_new_pool_charges_the_base_fee() {
     assert_eq!(q.fee_bps, plasticity_net::BASE_FEE_BPS);
     assert_eq!(q.score, plasticity_net::BIAS0 + w.pool.net().w.iter().map(|_| 0).sum::<i32>());
     let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
-    let tr = w.pool.trade(&id).unwrap();
+    let tr = w.pool.trade(&id.trader, &id.n).unwrap();
     assert_eq!(tr.fee_bps, q.fee_bps);
     assert_eq!(tr.amount_out, q.amount_out);
     assert_eq!(TokenClient::new(&w.env, &w.b).balance(&t), 1_000 * UNIT + q.amount_out);
@@ -111,11 +111,11 @@ fn an_informed_trade_is_labelled_toxic_and_the_fee_rises() {
     let mut fees = std::vec::Vec::new();
     for _ in 0..12 {
         let id = w.pool.swap(&shark, &w.b, &(3_000 * UNIT), &0);
-        fees.push(w.pool.trade(&id).unwrap().fee_bps);
+        fees.push(w.pool.trade(&id.trader, &id.n).unwrap().fee_bps);
         let (pool_p, _) = w.pool.price();
         w.set_price(pool_p * 105 / 100); // the market catches up after the trade
         w.advance(SETTLE);
-        let s = w.pool.settle(&id);
+        let s = w.pool.settle(&id.trader, &id.n);
         assert_eq!(s.label, 1, "the pool lost on an informed trade");
         assert!(s.pool_pnl < 0);
         // arbitrage brings the pool back in line before the next round
@@ -140,7 +140,7 @@ fn benign_flow_keeps_the_base_fee() {
         let id = w.pool.swap(&user, tin, &(50 * UNIT), &0);
         w.set_price(w.pool.price().0);
         w.advance(SETTLE);
-        let s = w.pool.settle(&id);
+        let s = w.pool.settle(&id.trader, &id.n);
         assert_eq!(s.label, -1, "the pool earned the fee on uninformed flow");
     }
     let q = w.pool.quote(&user, &w.a, &(50 * UNIT));
@@ -157,11 +157,11 @@ fn settle_refuses_early_twice_and_unknown() {
     let t = w.funded(1_000 * UNIT);
     let id = w.pool.swap(&t, &w.a, &(10 * UNIT), &0);
     w.advance(SETTLE - 1);
-    assert_eq!(w.pool.try_settle(&id).unwrap_err().unwrap(), Error::TooEarly.into());
+    assert_eq!(w.pool.try_settle(&id.trader, &id.n).unwrap_err().unwrap(), Error::TooEarly.into());
     w.advance(1);
-    w.pool.settle(&id);
-    assert_eq!(w.pool.try_settle(&id).unwrap_err().unwrap(), Error::AlreadySettled.into());
-    assert_eq!(w.pool.try_settle(&999).unwrap_err().unwrap(), Error::NoSuchTrade.into());
+    w.pool.settle(&id.trader, &id.n);
+    assert_eq!(w.pool.try_settle(&id.trader, &id.n).unwrap_err().unwrap(), Error::AlreadySettled.into());
+    assert_eq!(w.pool.try_settle(&t, &999).unwrap_err().unwrap(), Error::NoSuchTrade.into());
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn settle_needs_no_signature() {
     let id = w.pool.swap(&t, &w.a, &(10 * UNIT), &0);
     w.advance(SETTLE);
     w.env.set_auths(&[]); // nobody signs anything
-    w.pool.settle(&id);
+    w.pool.settle(&id.trader, &id.n);
     assert!(w.env.auths().is_empty());
 }
 
@@ -253,9 +253,9 @@ fn learning_pool_loses_less_to_informed_flow() {
     let start_l = learning.pool_value();
     let start_f = fixed.pool_value();
 
-    let mut pending: std::vec::Vec<(u64, u32)> = std::vec::Vec::new();
+    let mut pending: std::vec::Vec<TradeRef> = std::vec::Vec::new();
     let mut shark_fees = std::vec::Vec::new();
-    for round in 0..150u32 {
+    for _round in 0..150u32 {
         // noise
         for k in 0..4 {
             let amt = (100 + rnd(400) as i128) * UNIT;
@@ -264,7 +264,7 @@ fn learning_pool_loses_less_to_informed_flow() {
                 let tin = if buy_a { &w.b } else { &w.a };
                 let id = w.pool.swap(&noise[k], tin, &amt, &0);
                 if std::ptr::eq(w, &learning) {
-                    pending.push((id, round));
+                    pending.push(id);
                 }
             }
         }
@@ -275,8 +275,8 @@ fn learning_pool_loses_less_to_informed_flow() {
             let tin = if up { &w.b } else { &w.a };
             let id = w.pool.swap(shark, tin, &amt, &0);
             if std::ptr::eq(w, &learning) {
-                shark_fees.push(w.pool.trade(&id).unwrap().fee_bps);
-                pending.push((id, round));
+                shark_fees.push(w.pool.trade(&id.trader, &id.n).unwrap().fee_bps);
+                pending.push(id);
             }
         }
         // the move lands on the oracle, both pools see the same price
@@ -287,8 +287,8 @@ fn learning_pool_loses_less_to_informed_flow() {
             w.advance(SETTLE);
         }
         // anyone settles the learning pool's matured trades
-        for (id, _) in pending.drain(..) {
-            learning.pool.settle(&id);
+        for id in pending.drain(..) {
+            learning.pool.settle(&id.trader, &id.n);
         }
         // arbitrage (an outside desk) pulls both pools back to the oracle price at no fee to them
         for w in [&learning, &fixed] {
@@ -331,10 +331,27 @@ fn measured_cost_of_swap_and_settle() {
     w.set_price(PRICE_ONE * 101 / 100);
     w.advance(SETTLE);
     w.env.cost_estimate().budget().reset_default();
-    w.pool.settle(&id);
+    w.pool.settle(&id.trader, &id.n);
     let settle_cpu = w.env.cost_estimate().budget().cpu_instruction_cost();
 
     println!("swap: {swap_cpu} cpu instructions, {swap_mem} bytes; settle: {settle_cpu} cpu instructions");
     // the network limit is 400,000,000 per transaction
     assert!(swap_cpu < 40_000_000 && settle_cpu < 40_000_000);
+}
+
+#[test]
+fn trades_are_numbered_per_trader() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let (x, y) = (w.funded(1_000 * UNIT), w.funded(1_000 * UNIT));
+    let a = w.pool.swap(&x, &w.a, &(10 * UNIT), &0);
+    let b = w.pool.swap(&y, &w.a, &(10 * UNIT), &0);
+    let c = w.pool.swap(&x, &w.b, &(10 * UNIT), &0);
+    assert_eq!((a.id, a.n), (0, 0));
+    assert_eq!((b.id, b.n), (1, 0), "another trader starts at its own 0");
+    assert_eq!((c.id, c.n), (2, 1));
+    assert_eq!(w.pool.trader_trades(&x), 2);
+    assert_eq!(w.pool.trade(&y, &0).unwrap().id, 1);
+    assert!(w.pool.trade(&y, &1).is_none());
 }
