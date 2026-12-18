@@ -121,6 +121,8 @@ pub struct Quote {
     pub amount_out: i128,
     pub fee_bps: u32,
     pub score: i32,
+    /// The 61 encoded input bits the network saw.
+    pub x: u64,
     pub hidden: u64,
     pub size_bps: u32,
     pub dev_bps: u32,
@@ -188,6 +190,7 @@ pub struct Swapped {
     pub amount_out: i128,
     pub fee_bps: u32,
     pub score: i32,
+    pub x: u64,
     pub hidden: u64,
 }
 
@@ -355,13 +358,15 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
         trader_toxic: stats.toxic,
         away,
     };
-    let h = hidden(encode(&inputs));
+    let x = encode(&inputs);
+    let h = hidden(x);
     let score = load_net(env).score(h);
     let fee = fee_bps(score);
     Quote {
         amount_out: amount_out(amount_in, fee, r_in, r_out),
         fee_bps: fee,
         score,
+        x,
         hidden: h,
         size_bps: inputs.size_bps,
         dev_bps: inputs.dev_bps,
@@ -520,7 +525,7 @@ impl Pool {
         token::Client::new(&env, tout).transfer(&here, &trader, &q.amount_out);
 
         bump_instance(&env);
-        Swapped { id, trader: trader.clone(), n, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, hidden: q.hidden }
+        Swapped { id, trader: trader.clone(), n, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, x: q.x, hidden: q.hidden }
             .publish(&env);
         TradeRef { id, trader, n }
     }
