@@ -16,7 +16,10 @@ const RUNS = fileURLToPath(new URL("../runs/", import.meta.url));
 mkdirSync(RUNS, { recursive: true });
 const LOG = `${RUNS}${new Date().toISOString().slice(0, 10)}.jsonl`;
 
+let lastActivity = Date.now();
+
 function record(agent: string, event: string, data: Record<string, unknown>) {
+  lastActivity = Date.now();
   const line = { t: new Date().toISOString(), agent, event, ...data };
   appendFileSync(LOG, JSON.stringify(line, (_, v) => (typeof v === "bigint" ? v.toString() : v)) + "\n");
   const tx = data.hash ? `  ${EXPLORER}/tx/${data.hash}` : "";
@@ -129,4 +132,12 @@ const run = which.length ? which : Object.keys(all);
 for (const n of run) if (!all[n]) throw new Error(`unknown agent ${n}; known: ${Object.keys(all).join(", ")}`);
 process.on("SIGINT", () => { stopping = true; console.log("stopping after the current step"); });
 console.log(`running ${run.join(", ")} on testnet, log ${LOG}`);
+// Watchdog: the agents record something every minute or so. Silence for 3 minutes means a
+// connection is stuck below the timeouts; exit so the supervisor (npm run agents:forever) restarts.
+setInterval(() => {
+  if (Date.now() - lastActivity > 180_000) {
+    console.log("no activity for 3 minutes, exiting for a clean restart");
+    process.exit(2);
+  }
+}, 15_000).unref();
 await Promise.all(run.map((n) => all[n]()));

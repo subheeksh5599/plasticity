@@ -44,6 +44,7 @@ It writes `deployments.testnet.json` (public addresses, Wasm hash) and `agents/.
 ```
 cd agents
 npm run agents                         # all five: noise-1..3, arb, keeper
+npm run agents:forever                 # same, restarted by a supervisor if it ever stalls
 npm run agents -- keeper               # just the keeper; anyone can run one
 ```
 
