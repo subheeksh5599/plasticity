@@ -1,53 +1,46 @@
-# Plasticity: pitch
+# Pitch
 
 ## In one line
 
-A neural network that lives in a Stellar contract and learns on-chain. It guards what your AI agent pays for, and it learns from your yes and no.
+A liquidity pool on Stellar with a neural network inside it. The network sets each swap's fee
+and learns on-chain from how each trade turned out.
 
 ## The problem
 
-AI agents now pay for things on Stellar (x402 services, API calls, data). The owner's controls are fixed: a cap, an allowlist, or approving every payment by hand. Caps are too loose for an injected agent and too tight for a busy one. Approving everything means the agent is not doing the work.
+AI trading agents and bots now do most of the trading on DEXes. Some of that flow is ordinary.
+Some of it knows the price is about to move: arbitrage against a lagging pool, or a trade
+that pushes a thin pool to move an oracle. Liquidity providers pay for that second kind, and
+a fixed fee charges both kinds the same. Fees set by a hand-written formula need someone to
+retune them as the flow changes.
 
 ## The idea
 
-Put the judgement in the contract and let it learn there.
+Put the judgement inside the pool and let the market teach it.
 
-- A small integer neural network runs inside the agent wallet's policy, so it scores every payment on-chain.
-- When it is unsure, it asks the owner. The owner's signed answer updates the weights on-chain in the same transaction.
-- The agent cannot train it, cannot feed it inputs, and cannot talk past it.
-- Anyone can replay every learning step and recompute every score from the ledger.
+- On every swap a small integer neural network runs inside the Soroban contract. Its inputs come from on-chain state, the trade and Reflector's price: size, distance from the oracle, recent movement, the trader's edge against the oracle, and the trader's record. Its score sets the fee.
+- After a delay, anyone can settle the trade. The contract prices it at the oracle's price at that point: if the trader won at the pool's expense, the trade was toxic. The network learns from that label in the same transaction.
+- Nobody labels data. No admin, no server, no upgrade key. The weights change only through `settle`, from a label the contract computes.
+- Every score, fee and learning step is in the pool's events. An independent replay of those events reproduces the contract's weights exactly.
 
 ## Why Stellar
 
 | Stellar part | Role |
 |---|---|
-| Soroban (400M instructions per transaction) | Room for a forward pass and a learning step inside one authorization |
-| OpenZeppelin smart-account policies | The network runs inside the wallet's own authorization |
-| Smart Account Kit and passkeys | The owner approves with a fingerprint, with no seed phrase |
-| x402 on Stellar | Real paid services for the agent to buy from |
-| Reflector | Every amount is priced in dollars before the network sees it |
+| Soroban (400M instructions per transaction) | Room for the network on every swap and a learning step on every settle, at well under 1% of the limit each |
+| Reflector | The oracle price the inputs and the settle label are measured against |
+| Stellar Asset Contracts | XLM and the test dollar trade as standard tokens |
+| 5-second ledgers | A settle delay of 60 ledgers is about 5 minutes |
 
 ## Demo (testnet, all real)
 
-1. **A fresh network asks about everything.** A real agent buys real x402 services on Stellar testnet. The owner approves on a phone with a passkey, and each approval is a learning transaction on the explorer.
-2. **It learns.** After a few dozen answers it pays familiar services on its own. A live chart, read from the policy's events, shows questions per hour falling.
-3. **A hijacked agent.** The agent reads a page carrying an injected instruction to pay an unknown account, and later one to pay 50x the usual price. Both are refused with `NeedsOwner`, and the failed transactions are on the explorer.
-4. **Replay.** One command rebuilds the network's current weights from its learning events and recomputes a score.
-5. **Cost.** Instructions per score and per learning step, from the tests and the real transaction fees.
-
-## Score (projected, four-part rubric)
-
-| Part | Out of | Projection | Why |
-|---|---|---|---|
-| Working product | 30 | 26 | Small contract surface; every result is a real testnet run |
-| Innovation | 25 | 22 | A network that learns on-chain inside a Stellar wallet; every other agent guard in the field uses fixed rules |
-| Market fit | 25 | 17 | Agents paying over x402 are real but early; the agent-guard lane is crowded |
-| Code quality | 20 | 18 | One shared network crate, a bit-for-bit test against an independent Python copy, budget tests |
-| **Total** | **100** | **83** | |
+1. **Five agents trade a live pool.** Three noise traders, one arbitrage agent working against Reflector's price, and a keeper that settles. Every swap and settle has an explorer link.
+2. **The fee moves.** A new pool charges everyone 30 bps. As settles come in, the fee on trades that turn out toxic rises, and the arbitrage agent starts skipping trades the fee makes unprofitable.
+3. **Audit.** `npm run audit` replays every event with a separate implementation and matches the contract's weights exactly.
+4. **Refusals.** `npm run verify` triggers each refusal on the live contract.
+5. **What testnet taught it.** Four deployments, each fixing what the last run exposed (see EVIDENCE).
 
 ## Limits
 
-- Live runs come from the team and a few testers.
-- An owner who approves everything teaches the network to approve everything.
-- Six inputs; it does not read what the agent was asked to do.
+- The agents are ours. The flow is real on-chain trading, but not a real market's flow.
+- The label is one price check after 60 ledgers; luck and skill look the same on a single trade.
 - Testnet only.
