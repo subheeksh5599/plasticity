@@ -1,0 +1,340 @@
+extern crate std;
+
+use super::*;
+use soroban_sdk::{
+    contract, contractimpl,
+    testutils::{Address as _, Ledger},
+    token::{StellarAssetClient, TokenClient},
+    Address, Env,
+};
+use std::println;
+
+// --- a stand-in for the Reflector oracle: same interface, price set by the test -------
+
+#[contract]
+pub struct TestOracle;
+
+#[contractimpl]
+impl TestOracle {
+    pub fn set(env: Env, price: i128) {
+        env.storage().instance().set(&0u32, &(price, env.ledger().timestamp()));
+    }
+    pub fn lastprice(env: Env, _asset: Asset) -> Option<PriceData> {
+        let v: Option<(i128, u64)> = env.storage().instance().get(&0u32);
+        v.map(|(price, timestamp)| PriceData { price, timestamp })
+    }
+    pub fn decimals(_env: Env) -> u32 {
+        14
+    }
+}
+
+const UNIT: i128 = 10_000_000; // 7 decimals
+const SETTLE: u32 = 12;
+
+struct World<'a> {
+    env: Env,
+    a: Address,
+    b: Address,
+    oracle: TestOracleClient<'a>,
+    pool: PoolClient<'a>,
+}
+
+fn world<'a>() -> World<'a> {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.cost_estimate().budget().reset_unlimited();
+    env.ledger().with_mut(|l| {
+        l.sequence_number = 1000;
+        l.timestamp = 1_800_000_000;
+    });
+    let issuer = Address::generate(&env);
+    let a = env.register_stellar_asset_contract_v2(issuer.clone()).address();
+    let b = env.register_stellar_asset_contract_v2(issuer).address();
+    let oracle_id = env.register(TestOracle, ());
+    let oracle = TestOracleClient::new(&env, &oracle_id);
+    oracle.set(&PRICE_ONE); // 1 A = 1 B
+    let pool_id = env.register(Pool, (a.clone(), b.clone(), oracle_id.clone(), Asset::Other(Symbol::new(&env, "A")), SETTLE, 600u64, 6u32));
+    let pool = PoolClient::new(&env, &pool_id);
+    World { env, a, b, oracle, pool }
+}
+
+impl World<'_> {
+    fn funded(&self, amount: i128) -> Address {
+        let who = Address::generate(&self.env);
+        StellarAssetClient::new(&self.env, &self.a).mint(&who, &amount);
+        StellarAssetClient::new(&self.env, &self.b).mint(&who, &amount);
+        who
+    }
+    fn advance(&self, ledgers: u32) {
+        self.env.ledger().with_mut(|l| {
+            l.sequence_number += ledgers;
+            l.timestamp += 5 * ledgers as u64;
+        });
+    }
+    fn set_price(&self, p: i128) {
+        self.oracle.set(&p);
+    }
+    /// Value of the pool's reserves at the oracle price, in B.
+    fn pool_value(&self) -> i128 {
+        let (ra, rb) = self.pool.reserves();
+        let (_, p) = self.pool.price();
+        ra * p / PRICE_ONE + rb
+    }
+}
+
+// --- behaviour ------------------------------------------------------------------------
+
+#[test]
+fn a_new_pool_charges_the_base_fee() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    let q = w.pool.quote(&t, &w.a, &(100 * UNIT));
+    assert_eq!(q.fee_bps, plasticity_net::BASE_FEE_BPS);
+    assert_eq!(q.score, plasticity_net::BIAS0 + w.pool.net().w.iter().map(|_| 0).sum::<i32>());
+    let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
+    let tr = w.pool.trade(&id).unwrap();
+    assert_eq!(tr.fee_bps, q.fee_bps);
+    assert_eq!(tr.amount_out, q.amount_out);
+    assert_eq!(TokenClient::new(&w.env, &w.b).balance(&t), 1_000 * UNIT + q.amount_out);
+}
+
+#[test]
+fn an_informed_trade_is_labelled_toxic_and_the_fee_rises() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let shark = w.funded(100_000 * UNIT);
+
+    // The shark knows A is about to rise 5%: it buys A with B before the oracle moves.
+    let mut fees = std::vec::Vec::new();
+    for _ in 0..12 {
+        let id = w.pool.swap(&shark, &w.b, &(3_000 * UNIT), &0);
+        fees.push(w.pool.trade(&id).unwrap().fee_bps);
+        let (pool_p, _) = w.pool.price();
+        w.set_price(pool_p * 105 / 100); // the market catches up after the trade
+        w.advance(SETTLE);
+        let s = w.pool.settle(&id);
+        assert_eq!(s.label, 1, "the pool lost on an informed trade");
+        assert!(s.pool_pnl < 0);
+        // arbitrage brings the pool back in line before the next round
+        let (ra, rb) = w.pool.reserves();
+        let _ = (ra, rb);
+        w.set_price(w.pool.price().0);
+    }
+    println!("shark fees over 12 rounds: {fees:?}");
+    assert_eq!(fees[0], plasticity_net::BASE_FEE_BPS);
+    assert!(*fees.last().unwrap() > fees[0], "the network raised the fee for this flow");
+    assert!(w.pool.trader(&shark).toxic >= 10);
+}
+
+#[test]
+fn benign_flow_keeps_the_base_fee() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let user = w.funded(100_000 * UNIT);
+    for i in 0..20 {
+        let tin = if i % 2 == 0 { &w.a } else { &w.b };
+        let id = w.pool.swap(&user, tin, &(50 * UNIT), &0);
+        w.set_price(w.pool.price().0);
+        w.advance(SETTLE);
+        let s = w.pool.settle(&id);
+        assert_eq!(s.label, -1, "the pool earned the fee on uninformed flow");
+    }
+    let q = w.pool.quote(&user, &w.a, &(50 * UNIT));
+    assert_eq!(q.fee_bps, plasticity_net::BASE_FEE_BPS);
+}
+
+// --- refusals ---------------------------------------------------------------------------
+
+#[test]
+fn settle_refuses_early_twice_and_unknown() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    let id = w.pool.swap(&t, &w.a, &(10 * UNIT), &0);
+    w.advance(SETTLE - 1);
+    assert_eq!(w.pool.try_settle(&id).unwrap_err().unwrap(), Error::TooEarly.into());
+    w.advance(1);
+    w.pool.settle(&id);
+    assert_eq!(w.pool.try_settle(&id).unwrap_err().unwrap(), Error::AlreadySettled.into());
+    assert_eq!(w.pool.try_settle(&999).unwrap_err().unwrap(), Error::NoSuchTrade.into());
+}
+
+#[test]
+fn settle_needs_no_signature() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    let id = w.pool.swap(&t, &w.a, &(10 * UNIT), &0);
+    w.advance(SETTLE);
+    w.env.set_auths(&[]); // nobody signs anything
+    w.pool.settle(&id);
+    assert!(w.env.auths().is_empty());
+}
+
+#[test]
+fn swap_needs_the_traders_signature() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    w.pool.swap(&t, &w.a, &(10 * UNIT), &0);
+    let auths = w.env.auths();
+    assert_eq!(auths[0].0, t);
+}
+
+#[test]
+fn stale_or_missing_prices_are_refused() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    w.advance(200); // 1000 seconds, above the 600 s limit
+    assert_eq!(w.pool.try_swap(&t, &w.a, &(10 * UNIT), &0).unwrap_err().unwrap(), Error::StaleOraclePrice.into());
+    w.set_price(0);
+    assert_eq!(w.pool.try_swap(&t, &w.a, &(10 * UNIT), &0).unwrap_err().unwrap(), Error::StaleOraclePrice.into());
+}
+
+#[test]
+fn bad_inputs_are_refused() {
+    let w = world();
+    let t = w.funded(1_000 * UNIT);
+    assert_eq!(w.pool.try_swap(&t, &w.a, &(10 * UNIT), &0).unwrap_err().unwrap(), Error::NoLiquidity.into());
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let other = w.env.register_stellar_asset_contract_v2(Address::generate(&w.env)).address();
+    assert_eq!(w.pool.try_swap(&t, &other, &(10 * UNIT), &0).unwrap_err().unwrap(), Error::UnknownToken.into());
+    assert_eq!(w.pool.try_swap(&t, &w.a, &0, &0).unwrap_err().unwrap(), Error::BadAmount.into());
+    assert_eq!(w.pool.try_swap(&t, &w.a, &(10 * UNIT), &(10 * UNIT)).unwrap_err().unwrap(), Error::Slippage.into());
+    assert_eq!(w.pool.try_withdraw(&t, &1).unwrap_err().unwrap(), Error::NotEnoughShares.into());
+}
+
+#[test]
+fn liquidity_round_trip() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    let shares = w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    assert_eq!(shares, 100_000 * UNIT);
+    let (a, b) = w.pool.withdraw(&lp, &shares);
+    assert_eq!((a, b), (100_000 * UNIT, 100_000 * UNIT));
+    assert_eq!(w.pool.reserves(), (0, 0));
+}
+
+// --- the market: learning pool against the same pool with learning switched off -------
+
+/// A deterministic market: 4 noise traders and 1 informed trader. The informed trader
+/// trades before each oracle move in the direction of the move; noise trades at random.
+/// The same order flow hits two pools; only one of them is ever settled (learns).
+#[test]
+fn learning_pool_loses_less_to_informed_flow() {
+    let learning = world();
+    let fixed = world();
+    let mut seed = 0x1234_5678u32;
+    let mut rnd = |m: u32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed % m
+    };
+    let setup = |w: &World| {
+        let lp = w.funded(10_000_000 * UNIT);
+        w.pool.deposit(&lp, &(1_000_000 * UNIT), &(1_000_000 * UNIT));
+        let noise: std::vec::Vec<Address> = (0..4).map(|_| w.funded(1_000_000 * UNIT)).collect();
+        let shark = w.funded(1_000_000 * UNIT);
+        (noise, shark)
+    };
+    let (noise_l, shark_l) = setup(&learning);
+    let (noise_f, shark_f) = setup(&fixed);
+    let start_l = learning.pool_value();
+    let start_f = fixed.pool_value();
+
+    let mut pending: std::vec::Vec<(u64, u32)> = std::vec::Vec::new();
+    let mut shark_fees = std::vec::Vec::new();
+    for round in 0..150u32 {
+        // noise
+        for k in 0..4 {
+            let amt = (100 + rnd(400) as i128) * UNIT;
+            let buy_a = rnd(2) == 0;
+            for (w, noise) in [(&learning, &noise_l), (&fixed, &noise_f)] {
+                let tin = if buy_a { &w.b } else { &w.a };
+                let id = w.pool.swap(&noise[k], tin, &amt, &0);
+                if std::ptr::eq(w, &learning) {
+                    pending.push((id, round));
+                }
+            }
+        }
+        // informed: knows the next move
+        let up = rnd(2) == 0;
+        let amt = (2_000 + rnd(3_000) as i128) * UNIT;
+        for (w, shark) in [(&learning, &shark_l), (&fixed, &shark_f)] {
+            let tin = if up { &w.b } else { &w.a };
+            let id = w.pool.swap(shark, tin, &amt, &0);
+            if std::ptr::eq(w, &learning) {
+                shark_fees.push(w.pool.trade(&id).unwrap().fee_bps);
+                pending.push((id, round));
+            }
+        }
+        // the move lands on the oracle, both pools see the same price
+        let (p, _) = learning.pool.price();
+        let moved = if up { p * 1_02 / 100 } else { p * 98 / 100 };
+        for w in [&learning, &fixed] {
+            w.set_price(moved);
+            w.advance(SETTLE);
+        }
+        // anyone settles the learning pool's matured trades
+        for (id, _) in pending.drain(..) {
+            learning.pool.settle(&id);
+        }
+        // arbitrage (an outside desk) pulls both pools back to the oracle price at no fee to them
+        for w in [&learning, &fixed] {
+            let (ra, rb) = w.pool.reserves();
+            let k = ra * rb;
+            let p = w.pool.price().1;
+            // target ra' with rb'/ra' = p and ra'*rb' = k
+            let ra2 = isqrt(k) * isqrt(PRICE_ONE) / isqrt(p);
+            let rb2 = k / ra2;
+            w.env.as_contract(&w.pool.address, || {
+                w.env.storage().instance().set(&Key::Reserves, &(ra2, rb2));
+            });
+        }
+    }
+    let pnl_l = learning.pool_value() - start_l;
+    let pnl_f = fixed.pool_value() - start_f;
+    let n = shark_fees.len();
+    println!("pool value change: learning {} B, fixed {} B", pnl_l / UNIT, pnl_f / UNIT);
+    println!("informed fee, first 10 rounds {:?}", &shark_fees[..10]);
+    println!("informed fee, last 10 rounds  {:?}", &shark_fees[n - 10..]);
+    println!("learning steps {}", learning.pool.net().steps);
+    assert!(pnl_l > pnl_f, "the learning pool must do better on the same flow");
+    assert!(shark_fees[n - 1] > shark_fees[0]);
+}
+
+// --- cost ---------------------------------------------------------------------------------
+
+#[test]
+fn measured_cost_of_swap_and_settle() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(10_000 * UNIT);
+
+    w.env.cost_estimate().budget().reset_default();
+    let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
+    let swap_cpu = w.env.cost_estimate().budget().cpu_instruction_cost();
+    let swap_mem = w.env.cost_estimate().budget().memory_bytes_cost();
+
+    w.set_price(PRICE_ONE * 101 / 100);
+    w.advance(SETTLE);
+    w.env.cost_estimate().budget().reset_default();
+    w.pool.settle(&id);
+    let settle_cpu = w.env.cost_estimate().budget().cpu_instruction_cost();
+
+    println!("swap: {swap_cpu} cpu instructions, {swap_mem} bytes; settle: {settle_cpu} cpu instructions");
+    // the network limit is 400,000,000 per transaction
+    assert!(swap_cpu < 40_000_000 && settle_cpu < 40_000_000);
+}
