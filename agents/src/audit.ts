@@ -12,19 +12,13 @@ import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { deployment, server, withRetry } from "./chain.ts";
 import { pool } from "./pool.ts";
 
-// the spec's constants (experiments/net.py)
-const HIDDEN = 64, MARGIN = 60, STEP = 16, CLAMP = 2000, BIAS0 = -300, BASE = 30, MAX = 1000;
-
-const clamp = (v: number) => Math.max(-CLAMP, Math.min(CLAMP, v));
-const on = (h: bigint, j: number) => ((h >> BigInt(j)) & 1n) === 1n;
-const score = (w: number[], b: number, h: bigint) => w.reduce((s, wj, j) => s + (on(h, j) ? wj : -wj), b);
-const fee = (s: number) => Math.min(MAX, BASE + Math.floor(Math.max(0, s) / 2));
+import { BIAS0, fee, hidden as hiddenOf_, HIDDEN, learn, score } from "./net.ts";
 
 let w = new Array<number>(HIDDEN).fill(0);
 let bias = BIAS0;
 const hiddenOf = new Map<string, bigint>();
 const problems: string[] = [];
-let swaps = 0, settles = 0, steps = 0;
+let swaps = 0, settles = 0, steps = 0, checkedForward = 0;
 
 const filters = [{ type: "contract" as const, contractIds: [deployment.pool] }];
 let cursor: string | undefined;
@@ -40,6 +34,8 @@ for (;;) {
       swaps++;
       const h = BigInt(v.hidden as bigint);
       hiddenOf.set(key, h);
+      if (v.x !== undefined && hiddenOf_(BigInt(v.x as bigint)) !== h) problems.push(`swap #${t[1]}: hidden units do not follow from the input bits`);
+      if (v.x !== undefined) checkedForward++;
       const s = score(w, bias, h);
       if (s !== Number(v.score)) problems.push(`swap #${t[1]}: emitted score ${v.score}, replay ${s} (tx ${e.txHash})`);
       if (fee(Number(v.score)) !== Number(v.fee_bps)) problems.push(`swap #${t[1]}: fee ${v.fee_bps} does not follow from score ${v.score}`);
@@ -48,12 +44,10 @@ for (;;) {
       const h = hiddenOf.get(key);
       if (h === undefined) { problems.push(`settle #${t[1]}: no swap event seen for ${key}`); continue; }
       const label = Number(v.label);
-      const learned = label * score(w, bias, h) < MARGIN;
-      if (learned) {
-        w = w.map((wj, j) => clamp(wj + label * STEP * (on(h, j) ? 1 : -1)));
-        bias = clamp(bias + label * STEP);
-        steps++;
-      }
+      const r = learn(w, bias, h, label);
+      const learned = r.changed;
+      ({ w, bias } = r);
+      if (learned) steps++;
       if (learned !== Boolean(v.learned)) problems.push(`settle #${t[1]}: contract learned=${v.learned}, replay ${learned}`);
       if (bias !== Number(v.bias)) problems.push(`settle #${t[1]}: bias ${v.bias}, replay ${bias}`);
       const after = (v.w_after as number[]).map(Number);
@@ -69,7 +63,7 @@ const chainW = net.w.map(Number);
 if (chainW.some((x, j) => x !== w[j]) || Number(net.bias) !== bias) problems.push("final weights differ from the contract's net()");
 if (Number(net.steps) !== steps) problems.push(`contract counts ${net.steps} learning steps, replay ${steps}`);
 
-console.log(`replayed ${swaps} swaps and ${settles} settles (${steps} learning steps) from ${deployment.pool}`);
+console.log(`replayed ${swaps} swaps and ${settles} settles (${steps} learning steps) from ${deployment.pool}; hidden layer recomputed from the input bits on ${checkedForward} swaps`);
 console.log(`final bias ${bias}, weights range ${Math.min(...w)}..${Math.max(...w)}; contract net(): bias ${net.bias}, ${net.steps} steps`);
 if (problems.length) {
   for (const p of problems.slice(0, 20)) console.log("MISMATCH", p);
