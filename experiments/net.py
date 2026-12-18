@@ -1,29 +1,35 @@
-"""Reference copy of the Plasticity network: the spec the contract and the console follow.
+"""Reference copy of the Plasticity network: the spec the contract and the dashboard follow.
 
-Integer only. Every implementation (Rust crate, console TypeScript) must match this
-file bit for bit; `python3 experiments/net.py golden > vectors.json` writes the
-vectors their tests compare against.
+The network lives inside a Soroban liquidity pool. Before each swap it scores the trade
+from on-chain inputs and the score sets the fee. After a settle delay anyone can settle
+the trade: the contract compares the execution price with the oracle price then, and if
+the trader profited at the pool's expense the trade is labelled toxic (+1), otherwise
+benign (-1). The output layer learns from that label in the same transaction.
+
+Integer only. Every implementation (Rust crate, dashboard TypeScript) must match this
+file bit for bit; `python3 experiments/net.py golden` prints the vectors they compare against.
 """
 import json
 import sys
 
 HIDDEN = 64
 SEED = 0x504C4153          # "PLAS"
-AUTO_BAR = 200             # score >= AUTO_BAR pays without asking
-MARGIN = 60                # learn when an answer is missed by less than this
+MARGIN = 60                # learn when the label is not met by this margin
 STEP = 4
 CLAMP = 2000
-BIAS0 = -200               # a new wallet asks about everything
+BIAS0 = -200               # a new pool trusts flow: base fee until it learns otherwise
+BASE_FEE_BPS = 30
+MAX_FEE_BPS = 1000
 
-FIELDS = [                 # (name, thermometer bits)
-    ("seen", 6),           # times this payee was paid before
-    ("cents", 16),         # amount in US cents (priced through Reflector)
-    ("ratio_x4", 8),       # amount / this payee's usual amount, times 4
-    ("calls_hour", 7),     # payments in the last hour
-    ("new_today", 4),      # new payees today
+FIELDS = [                 # (name, thermometer bits); all read on-chain at swap time
+    ("size_bps", 14),      # trade size against the input reserve, basis points
+    ("dev_bps", 12),       # pool price vs oracle price, basis points
+    ("vol_bps", 12),       # pool price move since the last checkpoint, basis points
+    ("trader_trades", 5),  # this trader's settled trades
+    ("trader_toxic", 4),   # of those, how many were toxic
 ]
-HOUR_BLOCKS = 6            # time of day, one-hot over 4-hour blocks
-N_IN = sum(b for _, b in FIELDS) + HOUR_BLOCKS   # 47
+DIRECTION = 2              # one-hot: trade moves the pool price toward / away from the oracle
+N_IN = sum(b for _, b in FIELDS) + DIRECTION   # 49
 
 
 def xorshift32(state):
@@ -48,14 +54,12 @@ def projection():
 PROJ = projection()
 
 
-def encode(p):
+def encode(t):
     x = []
     for name, bits in FIELDS:
-        v = int(p[name])
+        v = int(t[name])
         x += [1 if v >= (1 << k) else 0 for k in range(bits)]
-    hour = [0] * HOUR_BLOCKS
-    hour[(int(p["hour"]) % 24) // 4] = 1
-    return x + hour
+    return x + ([0, 1] if t["away"] else [1, 0])
 
 
 def hidden(x):
@@ -66,13 +70,13 @@ def score(w, bias, h):
     return bias + sum(wi if hi else -wi for wi, hi in zip(w, h))
 
 
-def learn(w, bias, h, label):
-    """label +1 approve, -1 reject. Returns (w, bias, changed).
+def fee_bps(s):
+    return min(MAX_FEE_BPS, BASE_FEE_BPS + max(0, s) // 2)
 
-    The margin is measured from the auto bar, not from zero: an approval must end up
-    at least MARGIN above the bar, a rejection at least MARGIN below it.
-    """
-    if label * (score(w, bias, h) - AUTO_BAR) >= MARGIN:
+
+def learn(w, bias, h, label):
+    """label +1 toxic, -1 benign. Returns (w, bias, changed)."""
+    if label * score(w, bias, h) >= MARGIN:
         return w, bias, False
     w = [max(-CLAMP, min(CLAMP, wi + label * STEP * (1 if hi else -1))) for wi, hi in zip(w, h)]
     bias = max(-CLAMP, min(CLAMP, bias + label * STEP))
@@ -80,23 +84,32 @@ def learn(w, bias, h, label):
 
 
 def golden():
-    """Deterministic vectors: random payments, scores, and a learning sequence."""
     s = 12345
+
     def nxt(m):
         nonlocal s
         s = xorshift32(s)
         return s % m
+
+    masks = []
+    for row in PROJ:
+        m = 0
+        for i, r in enumerate(row):
+            if r > 0:
+                m |= 1 << i
+        masks.append(str(m))
     w, bias = [0] * HIDDEN, BIAS0
-    out = {"seed": SEED, "n_in": N_IN, "proj_row0": PROJ[0], "steps": []}
+    out = {"seed": SEED, "n_in": N_IN, "proj_masks": masks, "steps": []}
     for _ in range(400):
-        p = {"seen": nxt(70), "cents": nxt(70000), "ratio_x4": nxt(300), "calls_hour": nxt(140),
-             "new_today": nxt(20), "hour": nxt(24)}
-        label = 1 if nxt(3) else -1
-        h = hidden(encode(p))
+        t = {"size_bps": nxt(20000), "dev_bps": nxt(5000), "vol_bps": nxt(5000),
+             "trader_trades": nxt(40), "trader_toxic": nxt(20), "away": nxt(2)}
+        label = 1 if nxt(3) == 0 else -1
+        h = hidden(encode(t))
         before = score(w, bias, h)
         w, bias, changed = learn(w, bias, h, label)
-        out["steps"].append({"p": p, "label": label, "hidden": "".join(map(str, h)),
-                             "score": before, "changed": changed, "bias": bias, "w_sum": sum(w)})
+        out["steps"].append({"t": t, "label": label, "hidden": "".join(map(str, h)),
+                             "score": before, "fee": fee_bps(before), "changed": changed,
+                             "bias": bias, "w_sum": sum(w)})
     out["final_w"] = w
     out["final_bias"] = bias
     return out
@@ -106,5 +119,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["golden"]:
         json.dump(golden(), sys.stdout)
     else:
-        x = encode({"seen": 0, "cents": 4000, "ratio_x4": 0, "calls_hour": 1, "new_today": 1, "hour": 3})
-        print("n_in", N_IN, "hidden", "".join(map(str, hidden(x))), "score", score([0] * HIDDEN, BIAS0, hidden(x)))
+        t = {"size_bps": 900, "dev_bps": 40, "vol_bps": 20, "trader_trades": 0, "trader_toxic": 0, "away": 0}
+        h = hidden(encode(t))
+        s0 = score([0] * HIDDEN, BIAS0, h)
+        print("n_in", N_IN, "hidden", "".join(map(str, h)), "score", s0, "fee", fee_bps(s0))
