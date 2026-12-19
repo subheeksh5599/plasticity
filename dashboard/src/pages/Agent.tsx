@@ -11,12 +11,13 @@ import { accountUrl, short, txUrl } from "@/lib/deployment";
 
 // The AI trader runs on our server (agents/src/ai.ts). This page reads its decision feed, and checks
 // each decision against the chain: the record's SHA-256 must equal the memo of the commit transaction
-// the agent sent before acting on it.
+// the agent sent before acting on it, and (from v2) the record's `prev` must be the hash of the decision
+// before it, so a record dropped or rewritten in the feed shows up (agents/src/ledger.ts).
 export const AI_FEED = "https://plasticity-ai.187.127.137.136.sslip.io";
 
 type Option = { option: number; side: string; size_xlm: number; fee_bps: number; network_score: number; edge_pusd: number; edge_bps: number };
 type Record_ = {
-  t: string; cycle: number; agent: string; model: string;
+  v?: number; prev?: string | null; t: string; cycle: number; agent: string; model: string;
   market: { pool_price: number; reflector_price: number; pool_vs_oracle_bps: number; volatility_bps: number; your_balance: { xlm: number; pusd: number }; pool_view_of_you: { trades: number; toxic: number } };
   options: Option[]; record: { trades: number; settled: number; labelled_toxic: number; pnl_vs_oracle_pusd: number };
   decision: string; reason: string;
@@ -30,11 +31,14 @@ async function sha256(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Hash the record here, read the commit transaction's memo from the chain, compare. */
-async function verify(e: Entry): Promise<{ ok: boolean; note: string }> {
+/** Hash the record here, check it links to the decision before it, read the commit transaction's
+ *  memo from the chain, compare. `before` is the previous decision in the feed, if it is loaded. */
+async function verify(e: Entry, before?: Entry): Promise<{ ok: boolean; note: string }> {
   if (!e.commit) return { ok: false, note: "no commit transaction" };
   const mine = await sha256(e.raw);
   if (mine !== e.hash) return { ok: false, note: "record does not hash to the stated value" };
+  const own = JSON.parse(e.raw) as Record_;
+  if ((own.v ?? 1) >= 2 && before && own.prev !== before.hash) return { ok: false, note: "does not link to the decision before it" };
   const r = await fetch(`${HORIZON_URL}/transactions/${e.commit}`);
   if (!r.ok) return { ok: false, note: `commit transaction not found (${r.status})` };
   const tx = await r.json() as { memo_type: string; memo?: string; source_account: string; created_at: string };
@@ -42,14 +46,15 @@ async function verify(e: Entry): Promise<{ ok: boolean; note: string }> {
   const memo = [...atob(tx.memo)].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
   const rec = JSON.parse(e.raw) as Record_;
   if (tx.source_account !== rec.agent) return { ok: false, note: "commit sent by a different account" };
+  const linked = (own.v ?? 1) >= 2 && before ? ", links to the decision before it" : "";
   return memo === mine
-    ? { ok: true, note: `matches the memo committed on chain at ${tx.created_at.slice(11, 19)} UTC` }
+    ? { ok: true, note: `matches the memo committed on chain at ${tx.created_at.slice(11, 19)} UTC${linked}` }
     : { ok: false, note: "memo on chain differs from this record" };
 }
 
-function Verify({ e }: { e: Entry }) {
+function Verify({ e, before }: { e: Entry; before?: Entry }) {
   const [s, setS] = useState<"idle" | "busy" | { ok: boolean; note: string }>("idle");
-  if (s === "idle") return <Button size="sm" variant="outline" onClick={async () => { setS("busy"); try { setS(await verify(e)); } catch (x) { setS({ ok: false, note: (x as Error).message }); } }}>Check on chain</Button>;
+  if (s === "idle") return <Button size="sm" variant="outline" onClick={async () => { setS("busy"); try { setS(await verify(e, before)); } catch (x) { setS({ ok: false, note: (x as Error).message }); } }}>Check on chain</Button>;
   if (s === "busy") return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><LoaderIcon className="size-3 animate-spin" />checking</span>;
   return (
     <span className={`inline-flex items-center gap-1 text-xs ${s.ok ? "text-success" : "text-destructive"}`}>
@@ -72,7 +77,7 @@ function Outcome({ e }: { e: Entry }) {
   return <StatusBadge tone={e.settled.label > 0 ? "warning" : "success"}>{e.settled.label > 0 ? "Toxic" : "Benign"}, {won >= 0 ? "+" : ""}{won.toFixed(4)} PUSD</StatusBadge>;
 }
 
-function Latest({ e }: { e: Entry }) {
+function Latest({ e, before }: { e: Entry; before?: Entry }) {
   const r = JSON.parse(e.raw) as Record_;
   const chosen = r.decision.startsWith("trade") ? Number(r.decision.split(" ")[1]) : null;
   return (
@@ -84,7 +89,7 @@ function Latest({ e }: { e: Entry }) {
           <Outcome e={e} />
           {e.commit && <Tx hash={e.commit} label="Decision committed" />}
           {e.tx && <Tx hash={e.tx} label={`Trade #${e.id}`} />}
-          <Verify e={e} />
+          <Verify e={e} before={before} />
         </div>
         <p className="text-sm text-muted-foreground">
           What it saw: pool {r.market.pool_price.toFixed(5)} vs Reflector {r.market.reflector_price.toFixed(5)} ({r.market.pool_vs_oracle_bps >= 0 ? "+" : ""}{r.market.pool_vs_oracle_bps} bps),
@@ -187,7 +192,7 @@ export function Agent() {
           <WidgetValue value={status ? `${status.record.pnl_vs_oracle_pusd >= 0 ? "+" : ""}${status.record.pnl_vs_oracle_pusd.toFixed(4)}` : "—"} caption="PUSD, settled trades, at the oracle price" />
         </Widget>
       </div>
-      {list[0] ? <Latest e={list[0]} /> : !err && <Skeleton className="h-80 w-full rounded-2xl" />}
+      {list[0] ? <Latest e={list[0]} before={list[1]} /> : !err && <Skeleton className="h-80 w-full rounded-2xl" />}
       <Widget className="min-w-0">
         <WidgetHeader title="What the network charges it" />
         <FeeTrend list={list} />
@@ -205,7 +210,7 @@ export function Agent() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.map((e) => {
+              {list.map((e, i) => {
                 const r = JSON.parse(e.raw) as Record_;
                 return (
                   <TableRow key={e.hash}>
@@ -216,7 +221,7 @@ export function Agent() {
                       <div className="flex flex-col items-start gap-1">
                         {e.commit && <Tx hash={e.commit} label="commit" />}
                         {e.tx && <Tx hash={e.tx} label={`trade #${e.id}`} />}
-                        <Verify e={e} />
+                        <Verify e={e} before={list[i + 1]} />
                       </div>
                     </TableCell>
                   </TableRow>

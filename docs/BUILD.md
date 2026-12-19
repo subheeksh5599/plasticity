@@ -70,7 +70,9 @@ XLM, 10 / 50 / 150 XLM), and sends all of it to an OpenAI-compatible model, whic
 `trade <n>` or `wait` and a reason. Before acting it sends a commit transaction from its own
 account: a manage-data op with memo = SHA-256 of the decision record. Soroban calls cannot carry a
 memo, so the commit is a separate transaction. It can only take a trade the pool quoted, at the
-quoted size, with 1% slippage. Its feed (`/decisions`, `/status`) is read-only; the console's AI
+quoted size, with 1% slippage. Each record carries `prev`, the SHA-256 of the record before it
+(`agents/src/ledger.ts`), so a record dropped, reordered or rewritten in the feed breaks the chain;
+the console checks the link along with the memo. Its feed (`/decisions`, `/status`) is read-only; the console's AI
 trader page hashes each record in the browser and compares it with the memo on Horizon.
 
 ## Check it
