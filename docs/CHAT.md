@@ -10,7 +10,7 @@ The console's **Talk to Xork** page is a chat with two halves.
   (`agents/src/xork.ts`, `POST /chat` on the AI trader's feed) that can only learn about the pool
   through five read-only tools: `market`, `quote`, `recent_trades`, `network`, `ai_trader`. The page
   lists each call and its result under the answer. Six messages a minute per visitor, a daily cap,
-  and it signs nothing. Any on-chain answer also has an "ask the agent to go deeper" link.
+  and it signs nothing. Any on-chain answer also has a button to ask the agent to go deeper.
 
 The rest of this page is about the on-chain half.
 

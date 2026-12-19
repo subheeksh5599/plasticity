@@ -1,26 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { BotIcon, CheckIcon, ExternalLinkIcon, LoaderIcon, SendIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, BotIcon, LinkIcon, SparklesIcon, SquareIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PageHeader } from "@/kit/ui-patterns/page-header";
-import { StatusBadge } from "@/kit/ui-patterns/status-badge";
-import { Widget, WidgetHeader } from "@/kit/widgets/widget";
 import { readFrom, u32, u32s } from "@/lib/chain";
-import { ChatModel, CTX, EOS, MAX_Q, WEIGHTS_SHA256, encode, fillTool, history, isTool, tokenText } from "@/lib/chat";
+import { ChatModel, CTX, EOS, WEIGHTS_SHA256, fillTool, history, isTool, tokenText } from "@/lib/chat";
 import { contractUrl, deployment, short } from "@/lib/deployment";
 import { useMe } from "@/lib/store";
 import { AI_FEED } from "@/pages/Agent";
 import { onChainKnows } from "@/lib/chat-route";
 import weightsUrl from "../../../contracts/chat-model/src/weights.bin?url";
-
-const PRESETS = [
-  "how is the fee set?",
-  "what is a toxic trade?",
-  "what is the price?",
-  "is there an admin key?",
-  "is the ai trader on chain?",
-  "how does this chatbot work?",
-];
 
 type Live = { pool_price: bigint; oracle_price: bigint; trades: bigint; steps: number };
 type StepEv = { step: number; token: number; logit: number; text: string; historyLen: number; ledger: number | null; cpu: number | null; raw: string | null; agrees: boolean | null; args: number[] };
@@ -39,7 +26,7 @@ const loadModel = () => (modelPromise ??= fetch(weightsUrl).then((r) => r.arrayB
 export function Ask() {
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [ev, setEv] = useState<StepEv | null>(null);
+  const [, setEv] = useState<StepEv | null>(null);
   const [steps, setSteps] = useState<StepEv[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -47,7 +34,7 @@ export function Ask() {
   const [onchainSha, setOnchainSha] = useState<string | null>(null);
   const stop = useRef(false);
   const liveAsked = useRef(false);
-  const [oneCall, setOneCall] = useState(true);
+  const [oneCall] = useState(true);
   const me = useMe();
 
   const answerText = (t: Turn) => t.agent?.reply ?? t.tokens.map((id) => (isTool(id) ? fillTool(id, live) : tokenText(id))).join("").trim();
@@ -151,121 +138,141 @@ export function Ask() {
     }
   };
 
-  const qTokens = encode(q).length;
+  const scroller = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }, [turns]);
+  useEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; } }, [q]);
+  const waiting = busy || turns.some((t) => t.agent?.pending);
   const allAgree = steps.length > 0 && steps.every((s) => s.agrees);
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Talk to Xork"
-        description="Xork has two halves. Its on-chain half is a small transformer inside a Soroban contract: it answers what it was trained on, word by word, and your browser re-checks every word. When a question is outside that, its agent answers: a language model on our server that can only learn about the pool through live reads from the chain, each shown under the answer."
-        meta={CHAT ? <StatusBadge tone="success">On testnet</StatusBadge> : <StatusBadge tone="warning">Browser copy only</StatusBadge>}
+  const composer = (
+    <form
+      className="flex w-full items-end gap-2 rounded-[28px] border bg-card p-2 ps-5 shadow-(--surface-shadow) focus-within:ring-2 focus-within:ring-ring/30"
+      onSubmit={(e) => { e.preventDefault(); void ask(q); }}
+    >
+      <textarea
+        ref={box}
+        rows={1}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void ask(q); } }}
+        placeholder="Message Xork"
+        maxLength={500}
+        aria-label="Your question"
+        className="max-h-50 min-h-10 flex-1 resize-none bg-transparent py-2 text-base outline-none placeholder:text-muted-foreground"
       />
+      {busy
+        ? <Button type="button" size="icon" className="size-10 shrink-0 rounded-full" aria-label="Stop" onClick={() => (stop.current = true)}><SquareIcon className="fill-current" /></Button>
+        : <Button type="submit" size="icon" className="size-10 shrink-0 rounded-full" aria-label="Send" disabled={!q.trim() || waiting}><ArrowUpIcon /></Button>}
+    </form>
+  );
 
-      {!CHAT && (
-        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
-          The chat contract isn’t deployed yet, so answers below come from this page’s copy of the same weights. Running <span className="num">scripts/deploy-chat.sh --yes</span> deploys it and the page switches to the contract.
-        </p>
+  return (
+    <div className="mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col">
+      {turns.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-8 pb-16">
+          <XorkMark className="size-14" />
+          {composer}
+        </div>
+      ) : (
+        <>
+          <div ref={scroller} className="-mx-2 flex-1 overflow-y-auto px-2">
+            <div className="flex flex-col gap-8 py-6">
+              {turns.map((t, i) => {
+                const chain = t.done !== "agent";
+                const thinking = chain ? t.tokens.length === 0 && !t.done : false;
+                return (
+                  <div key={i} className="flex flex-col gap-8">
+                    <div className="max-w-[80%] self-end rounded-3xl bg-muted px-4 py-2.5 whitespace-pre-wrap">{t.q}</div>
+                    {chain && (
+                      <div className="flex gap-3">
+                        <XorkMark className="mt-0.5 size-7 shrink-0" />
+                        <div className="flex min-w-0 flex-col gap-2 pt-0.5">
+                          {thinking ? <Dots /> : (
+                            <p className="leading-7 text-pretty">
+                              {t.tokens.map((id, j) =>
+                                isTool(id)
+                                  ? <span key={j} className="num font-medium text-primary">{fillTool(id, live)}</span>
+                                  : <span key={j}>{tokenText(id)}</span>)}
+                            </p>
+                          )}
+                          {t.done && (
+                            <div className="flex items-center gap-1 text-muted-foreground">
+                              {CHAT && (
+                                <a href={contractUrl(CHAT)} target="_blank" rel="noreferrer" className="rounded-md p-1 hover:bg-muted hover:text-foreground" title={`Written by the on-chain model, contract ${short(CHAT, 6)}${onchainSha === WEIGHTS_SHA256 ? ", weights hash matches" : ""}${allAgree ? "; your browser re-ran every word and agrees" : ""}`} aria-label="On-chain answer">
+                                  <LinkIcon className="size-4" />
+                                </a>
+                              )}
+                              {!t.agent && !waiting && (
+                                <button type="button" className="rounded-md p-1 hover:bg-muted hover:text-foreground" title="Ask Xork's agent to go deeper" aria-label="Go deeper" onClick={() => askAgent(i)}>
+                                  <SparklesIcon className="size-4" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {t.agent && (
+                      <div className="flex gap-3">
+                        <XorkMark className="mt-0.5 size-7 shrink-0" />
+                        <div className="flex min-w-0 flex-col gap-2 pt-0.5">
+                          {t.agent.pending && <Dots />}
+                          {t.agent.error && <p className="text-destructive">{t.agent.error}</p>}
+                          {t.agent.reply && <p className="leading-7 whitespace-pre-line text-pretty">{t.agent.reply}</p>}
+                          {!t.agent.pending && !t.agent.error && (
+                            <div className="flex items-center gap-1 text-muted-foreground">
+                              <button
+                                type="button"
+                                className="rounded-md p-1 hover:bg-muted hover:text-foreground"
+                                title={`Xork's agent (${t.agent.model?.split("/").pop()}, read-only)${t.agent.tools?.length ? ": read " + t.agent.tools.map((u) => TOOL_LABEL[u.name] ?? u.name).join(", ") + " live from the chain" : ""}`}
+                                aria-label="What it read"
+                                aria-expanded={open === i}
+                                onClick={() => setOpen(open === i ? null : i)}
+                              >
+                                <BotIcon className="size-4" />
+                              </button>
+                            </div>
+                          )}
+                          {open === i && t.agent.tools && t.agent.tools.length > 0 && (
+                            <pre className="num max-h-64 overflow-auto rounded-xl bg-muted p-3 text-[11px] whitespace-pre-wrap break-all">{t.agent.tools.map((u) => `${u.name}(${JSON.stringify(u.args)})\n→ ${JSON.stringify(u.result, null, 1)}`).join("\n\n")}</pre>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {err && <p className="text-sm text-destructive">{err}</p>}
+            </div>
+          </div>
+          <div className="pt-2 pb-1">{composer}</div>
+        </>
       )}
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Widget>
-          <WidgetHeader title="Conversation" action={busy ? <span className="num text-xs text-muted-foreground">token {steps.length} of up to {CTX - 2 - MAX_Q}</span> : undefined} />
-          <div className="flex flex-col gap-4 px-5">
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
-                <Button key={p} size="sm" variant="outline" disabled={busy} onClick={() => ask(p)}>{p}</Button>
-              ))}
-            </div>
-            <div className="flex min-h-48 flex-col gap-3">
-              {turns.length === 0 && <p className="text-sm text-muted-foreground">Say hi, pick a question, or ask anything about the pool: fees, your trade, the oracle, the AI trader.</p>}
-              {turns.map((t, i) => (
-                <div key={i} className="flex flex-col gap-2">
-                  <div className="self-end rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground">{t.q}</div>
-                  {t.done !== "agent" && <div className="max-w-[90%] self-start rounded-2xl bg-muted px-3 py-2 text-sm">
-                    {t.tokens.length === 0 && !t.done ? <span className="text-muted-foreground">thinking on chain…</span> : null}
-                    {t.tokens.map((id, j) =>
-                      isTool(id)
-                        ? <span key={j} className="num rounded bg-primary/15 px-1 font-medium" title="Read live from the pool by the chat contract's live()">{fillTool(id, live)}</span>
-                        : <span key={j}>{tokenText(id)}</span>)}
-                    {t.done && t.done !== "end of answer" && <span className="ms-2 text-xs text-muted-foreground">({t.done})</span>}
-                    <span className="mt-1 block text-[11px] text-muted-foreground">on-chain half · contract {CHAT ? short(CHAT, 4) : "copy"}</span>
-                  </div>}
-                  {t.done && t.done !== "agent" && !t.agent && !busy && (
-                    <button type="button" className="self-start text-xs text-primary hover:underline" onClick={() => askAgent(i)}>Ask Xork’s agent to go deeper</button>
-                  )}
-                  {t.agent && (
-                    <div className="max-w-[90%] self-start rounded-2xl border px-3 py-2 text-sm">
-                      {t.agent.pending && <span className="inline-flex items-center gap-1 text-muted-foreground"><LoaderIcon className="size-3 animate-spin" />reading the chain…</span>}
-                      {t.agent.error && <span className="text-destructive">{t.agent.error}</span>}
-                      {t.agent.reply && <p className="whitespace-pre-line text-pretty">{t.agent.reply}</p>}
-                      {t.agent.tools && t.agent.tools.length > 0 && (
-                        <details className="mt-2">
-                          <summary className="cursor-pointer text-xs text-muted-foreground">Read live: {t.agent.tools.map((u) => TOOL_LABEL[u.name] ?? u.name).join(", ")}</summary>
-                          <pre className="num mt-2 max-h-64 overflow-auto rounded-lg bg-muted p-2 text-[11px] whitespace-pre-wrap break-all">{t.agent.tools.map((u) => `${u.name}(${JSON.stringify(u.args)})\n→ ${JSON.stringify(u.result, null, 1)}`).join("\n\n")}</pre>
-                        </details>
-                      )}
-                      {!t.agent.pending && !t.agent.error && <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BotIcon className="size-3" />agent · {t.agent.model?.split("/").pop()} on our server · read-only</span>}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            {err && <p className="text-sm text-destructive">{err}</p>}
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Talk to Xork…" maxLength={120} disabled={busy} aria-label="Your question" />
-              {busy
-                ? <Button type="button" variant="outline" onClick={() => (stop.current = true)}><SquareIcon data-icon="inline-start" />Stop</Button>
-                : <Button type="submit" disabled={!q.trim()}><SendIcon data-icon="inline-start" />Send</Button>}
-            </form>
-            {CHAT && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={oneCall} onChange={(e) => setOneCall(e.target.checked)} disabled={busy} className="size-3.5 accent-[var(--primary)]" />
-                Whole answer from reply(), up to 16 words a call (faster; your browser still re-checks every word)
-              </label>
-            )}
-            {qTokens > MAX_Q && <p className="text-xs text-muted-foreground">Only the first {MAX_Q} tokens of a question are read.</p>}
-          </div>
-        </Widget>
-
-        <Widget>
-          <WidgetHeader title="On-chain evidence" action={steps.length > 0 && CHAT ? <StatusBadge tone={allAgree ? "success" : "warning"}>{allAgree ? "Browser agrees on every token" : "Checking"}</StatusBadge> : undefined} />
-          <div className="flex flex-col gap-3 px-5 text-sm">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-              <dt className="text-muted-foreground">Contract</dt>
-              <dd>{CHAT ? <a className="num inline-flex items-center gap-1 hover:underline" href={contractUrl(CHAT)} target="_blank" rel="noreferrer">{short(CHAT, 6)} <ExternalLinkIcon className="size-3.5" /></a> : "not deployed"}</dd>
-              <dt className="text-muted-foreground">Weights</dt>
-              <dd className="num">{WEIGHTS_SHA256.slice(0, 16)}…{onchainSha && (onchainSha === WEIGHTS_SHA256 ? <CheckIcon className="ms-1 inline size-3.5 text-primary" aria-label="same hash on chain" /> : <XIcon className="ms-1 inline size-3.5 text-destructive" aria-label="different hash on chain" />)}</dd>
-              <dt className="text-muted-foreground">Step</dt><dd className="num">{ev ? ev.step + 1 : "–"}</dd>
-              <dt className="text-muted-foreground">Token</dt><dd className="num">{ev ? `${ev.token} ${JSON.stringify(ev.text)}` : "–"}</dd>
-              <dt className="text-muted-foreground">Logit</dt><dd className="num">{ev ? ev.logit.toLocaleString("en-US") : "–"}</dd>
-              <dt className="text-muted-foreground">History</dt><dd className="num">{ev ? `${ev.historyLen} tokens` : "–"}</dd>
-              <dt className="text-muted-foreground">Ledger</dt><dd className="num">{ev?.ledger ? ev.ledger.toLocaleString("en-US") : "–"}</dd>
-              <dt className="text-muted-foreground">Instructions</dt><dd className="num">{ev?.cpu ? ev.cpu.toLocaleString("en-US") : "–"}</dd>
-              <dt className="text-muted-foreground">Browser copy</dt>
-              <dd>{ev?.agrees == null ? "–" : ev.agrees ? <span className="inline-flex items-center gap-1"><CheckIcon className="size-4 text-primary" />same token and logit</span> : <span className="inline-flex items-center gap-1 text-destructive"><XIcon className="size-4" />differs</span>}</dd>
-            </dl>
-            <p className="text-muted-foreground">Each step is a simulation: a Stellar RPC node runs the deployed contract’s full forward pass and returns one token. Nothing is written and nobody pays.</p>
-            {ev && (
-              <details>
-                <summary className="cursor-pointer text-xs text-muted-foreground">Raw call and result</summary>
-                <pre className="num mt-2 overflow-x-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap break-all">{`next_token([${ev.args.join(", ")}])
-→ { token: ${ev.token}, logit: ${ev.logit} }${ev.raw ? `\nresult XDR ${ev.raw}` : ""}`}</pre>
-              </details>
-            )}
-          </div>
-        </Widget>
-      </div>
-
-      <Widget>
-        <WidgetHeader title="What it is, and what it isn’t" />
-        <ul className="flex flex-col gap-2 px-5 text-sm text-muted-foreground">
-          <li><span className="font-medium text-foreground">A real transformer in a contract.</span> Two layers, two attention heads, 48 dimensions, a context of 80 tokens. About 71,000 int8 weights compiled into the Wasm, integer maths only: a right shift stands in for layer norm and a 32-entry table for softmax.</li>
-          <li><span className="font-medium text-foreground">It reads the pool.</span> When an answer needs the price, the trade count or the learning steps, the model writes a placeholder token and the chat contract’s <span className="num">live()</span> reads the value from the pool.</li>
-          <li><span className="font-medium text-foreground">Small on purpose.</span> It was trained on 37 topics about Plasticity and answers those. Ask it anything else and it says so. It is not a general chatbot.</li>
-          <li><span className="font-medium text-foreground">One word per call, or sixteen.</span> The page asks the contract for one word at a time so you can watch each step; <span className="num">reply()</span> writes up to 16 words in one call, for agents and other contracts.</li>
-        </ul>
-      </Widget>
     </div>
+  );
+}
+
+function Dots() {
+  return (
+    <span className="inline-flex h-7 items-center gap-1" aria-label="Thinking">
+      {[0, 1, 2].map((k) => <span key={k} className="size-1.5 animate-pulse rounded-full bg-muted-foreground" style={{ animationDelay: `${k * 150}ms` }} />)}
+    </span>
+  );
+}
+
+/** Xork's mark: a small node graph, the network it talks for. */
+function XorkMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <circle cx="16" cy="16" r="16" className="fill-primary" />
+      <g className="stroke-primary-foreground" strokeWidth="1.6" strokeLinecap="round">
+        <path d="M9 11 L16 16 L9 21 M23 11 L16 16 L23 21" fill="none" />
+      </g>
+      <g className="fill-primary-foreground">
+        <circle cx="9" cy="11" r="2" /><circle cx="9" cy="21" r="2" /><circle cx="23" cy="11" r="2" /><circle cx="23" cy="21" r="2" /><circle cx="16" cy="16" r="2.6" />
+      </g>
+    </svg>
   );
 }
