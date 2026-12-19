@@ -22,6 +22,16 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
           echo "wasm: $size bytes"
           test "$size" -lt 131072
+      - name: The Wasm this commit builds is the Wasm deployed on testnet
+        # Same idea as an earlier project's deployed-code hash check: the record in deployments.testnet.json
+        # must describe what this source builds. A contract change fails here until it is
+        # redeployed and the record updated, so the live pool and main never drift apart.
+        run: |
+          built=$(sha256sum target/wasm32v1-none/release/plasticity_pool.wasm | cut -d' ' -f1)
+          recorded=$(jq -r .wasmSha256 deployments.testnet.json)
+          echo "built:    $built"
+          echo "deployed: $recorded ($(jq -r .pool deployments.testnet.json))"
+          test "$built" = "$recorded"
 
   agents:
     runs-on: ubuntu-latest
