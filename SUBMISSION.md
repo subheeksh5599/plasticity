@@ -130,7 +130,7 @@ see.
 
 1. Open the console's **Model** page and run "Arbitrage", then "Ordinary trade": the live
    contract computes every layer and the fee, and the page's own copy agrees bit for bit.
-2. On **Trade**, create a passkey wallet and swap. The network's quote is the fee you pay.
+2. On **Trade**, create a passkey wallet and swap. The network prices the trade when it lands, and the page shows the fee charged.
 3. About five minutes later the trade settles; **Network** shows the label and the weights moving.
 4. `cd agents && npm ci && npm run audit` replays every event and matches the contract's weights.
 5. README, "Real mainnet flow": where the network falls short on real trades, and why.

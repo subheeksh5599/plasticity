@@ -35,7 +35,7 @@ DEXs (Soroswap, Aquarius, Phoenix) who could use a learned fee instead of a flat
 
 Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Stellar testnet, nothing to install):
 
-1. **[One click on the Overview](https://plasticity-alpha.vercel.app/dashboard/)** makes a passkey wallet, funds it and swaps 10 XLM; or use **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)** to choose the size. Either way: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network's quote is the fee you pay.
+1. **[One click on the Overview](https://plasticity-alpha.vercel.app/dashboard/)** makes a passkey wallet, funds it and swaps 10 XLM; or use **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)** to choose the size. Either way: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network prices your trade when it lands; the page shows the fee charged next to the quote, because other traders move the pool every few seconds.
 2. **Watch it settle**: about five minutes later your trade is labelled on chain, toxic or benign, and the network learns from it. It shows on [Trades](https://plasticity-alpha.vercel.app/dashboard/#/trades) and [Network](https://plasticity-alpha.vercel.app/dashboard/#/network).
 3. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
 
@@ -117,6 +117,7 @@ work behind them is dated by the chain, which anyone can check:
 
 | When (UTC) | What | Proof |
 |---|---|---|
+| 8 Dec | The hackathon's building period opens (8–20 Dec). Nothing in this repo existed before it | [event page](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon) |
 | 16 Dec | Repo started. The first idea was a learning network guarding agent payments; it became a pool fee the same evening | first commits |
 | 18 Dec 14:40 | Pool 1 live on testnet, agents trading | [ledger 6316234](https://stellar.expert/explorer/testnet/ledger/6316234), [`evidence/pool-1/`](evidence/pool-1/) |
 | 18 Dec 14:56 – 16:45 | Pools 2–6: each run showed a flaw, the next pool fixed it ([what testnet taught it](docs/RESULTS.md#what-testnet-taught-it)) | ledgers 6316427 – 6317734, [`evidence/`](evidence/) |
@@ -322,7 +323,7 @@ being extended to 30 days. They only have to live until settlement, about five m
 - **The label is one price check.** On a single trade, luck and information look the same. The network learns patterns that tend to precede losses.
 - **Short runs.** The longest archived run is 45 minutes. The network was still learning when it ended; step 1 is slow by design, so one settle can't swing the fee.
 - **Identity resets.** A trader can move to a fresh address to clear its record; the other five inputs don't depend on identity.
-- **Visitors' keys live in the browser.** The console's trade page makes a throwaway testnet key and keeps it in local storage. It's fine for test tokens, and it's the reason the page is testnet-only.
+- **Passkey wallets are smart accounts on testnet.** The passkey stays in your device's authenticator; the relay pays fees and can only sponsor wallet creation and calls into the pool, so it cannot sign for you. A quick test key kept in local storage is offered as a fallback for browsers without passkeys.
 - **Testnet only.**
 
 ## Project layout
