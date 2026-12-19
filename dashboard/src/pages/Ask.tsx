@@ -6,14 +6,14 @@ import { ChatModel, CTX, EOS, WEIGHTS_SHA256, fillTool, history, isTool, tokenTe
 import { contractUrl, deployment, short } from "@/lib/deployment";
 import { useMe } from "@/lib/store";
 import { AI_FEED } from "@/pages/Agent";
-import { onChainKnows } from "@/lib/chat-route";
+import { trainedMatch } from "@/lib/chat-route";
 import weightsUrl from "../../../contracts/chat-model/src/weights.bin?url";
 
 type Live = { pool_price: bigint; oracle_price: bigint; trades: bigint; steps: number };
 type StepEv = { step: number; token: number; logit: number; text: string; historyLen: number; ledger: number | null; cpu: number | null; raw: string | null; agrees: boolean | null; args: number[] };
 type ToolUse = { name: string; args: Record<string, unknown>; result: unknown };
 type AgentAns = { pending: boolean; reply?: string; tools?: ToolUse[]; model?: string; error?: string };
-type Turn = { q: string; tokens: number[]; done: string | null; agent?: AgentAns };
+type Turn = { q: string; asked?: string; tokens: number[]; done: string | null; agent?: AgentAns };
 
 // The on-chain model's answer for anything outside the 37 topics it was trained on.
 const OUT_OF_SCOPE = /only know about plasticity/i;
@@ -72,18 +72,19 @@ export function Ask() {
 
   const ask = async (question: string) => {
     if (busy || !question.trim()) return;
-    if (!onChainKnows(question)) {
+    const asked = trainedMatch(question);
+    if (!asked) {
       const list = [...turns, { q: question, tokens: [], done: "agent", agent: { pending: true } }];
       setTurns(list); setQ("");
       await askAgent(list.length - 1, list);
       return;
     }
     setBusy(true); setErr(null); setSteps([]); setEv(null); stop.current = false;
-    setTurns((t) => [...t, { q: question, tokens: [], done: null }]);
+    setTurns((t) => [...t, { q: question, asked, tokens: [], done: null }]);
     const update = (f: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 ? f(t) : t)));
     try {
       const model = await loadModel();
-      const ids = history(question);
+      const ids = history(asked);
       let n = 0;
       if (CHAT && oneCall) {
         // the whole answer from one reply() call, then every token re-checked in the browser
@@ -200,7 +201,7 @@ export function Ask() {
                           {t.done && (
                             <div className="flex items-center gap-1 text-muted-foreground">
                               {CHAT && (
-                                <a href={contractUrl(CHAT)} target="_blank" rel="noreferrer" className="rounded-md p-1 hover:bg-muted hover:text-foreground" title={`Written by the on-chain model, contract ${short(CHAT, 6)}${onchainSha === WEIGHTS_SHA256 ? ", weights hash matches" : ""}${allAgree ? "; your browser re-ran every word and agrees" : ""}`} aria-label="On-chain answer">
+                                <a href={contractUrl(CHAT)} target="_blank" rel="noreferrer" className="rounded-md p-1 hover:bg-muted hover:text-foreground" title={`Written by the on-chain model, contract ${short(CHAT, 6)}${t.asked && t.asked !== t.q.trim().toLowerCase() ? `, asked as "${t.asked}"` : ""}${onchainSha === WEIGHTS_SHA256 ? ", weights hash matches" : ""}${allAgree ? "; your browser re-ran every word and agrees" : ""}`} aria-label="On-chain answer">
                                   <LinkIcon className="size-4" />
                                 </a>
                               )}
