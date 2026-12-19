@@ -12,18 +12,10 @@
 //
 //   npm run audit
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
-import { createHash } from "node:crypto";
 import { deployment, read, server, withRetry } from "./chain.ts";
+import { frozenDigest } from "./digest.ts";
 import { pool } from "./pool.ts";
-import { fee, forward, L1_BIAS, L1_NEG, L1_POS, L2_BIAS, L2_NEG, L2_POS, learn, OUT_BIAS0, OUT_W0, score } from "./net.ts";
-
-/** sha256 of the frozen layers, in the byte layout experiments/net.py defines. */
-function frozenDigest() {
-  const parts: Buffer[] = [];
-  for (const v of [...L1_POS, ...L1_NEG, ...L2_POS, ...L2_NEG]) { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); parts.push(b); }
-  for (const v of [...L1_BIAS, ...L2_BIAS]) { const b = Buffer.alloc(4); b.writeInt32LE(v); parts.push(b); }
-  return createHash("sha256").update(Buffer.concat(parts)).digest("hex");
-}
+import { fee, forward, learn, OUT_BIAS0, OUT_W0, score } from "./net.ts";
 
 let w = [...OUT_W0];
 let bias = OUT_BIAS0;
