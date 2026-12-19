@@ -4,7 +4,7 @@
 Each card is HTML rendered by headless Chrome at the art's own size and pixel
 ratio, in the landing's own fonts. Cards drawn over a backdrop keep the original
 image (grid, stickers) and cover only the old card's text. Every figure is a
-constant of the design (61 inputs, 64 and 32 hidden units, base fee 30 bps, step 1, margin 60).
+constant of the design (64 inputs, 64 and 32 hidden units, base fee 30 bps, step 1, margin 60).
 
 python3 scripts/site/art.py <source landing>/assets/img   -> scripts/site/art-out/*.png
 """
@@ -57,7 +57,7 @@ CARDS = {
  <div class="body" style="font-size:19px;padding:22px 24px 18px;color:#d0d0d0">Network shape</div>
  <div class="rule"></div>
  <div style="padding:16px 24px;display:grid;gap:12px;font-size:12px">
-  <div style="display:flex;align-items:center;gap:14px"><span class="chip" style="font-size:12px;padding:6px 10px;min-width:52px;text-align:center">61</span><span class="mut">input bits</span></div>
+  <div style="display:flex;align-items:center;gap:14px"><span class="chip" style="font-size:12px;padding:6px 10px;min-width:52px;text-align:center">64</span><span class="mut">input bits</span></div>
   <div style="display:flex;align-items:center;gap:14px"><span class="chip" style="font-size:12px;padding:6px 10px;min-width:52px;text-align:center">64</span><span class="mut">hidden units</span></div>
   <div style="display:flex;align-items:center;gap:14px"><span class="chip" style="font-size:12px;padding:6px 10px;min-width:52px;text-align:center">1</span><span class="mut">score, sets the fee</span></div>
  </div>

@@ -1,4 +1,4 @@
-import { FIELDS, H1, H2, N_IN } from "@/lib/net";
+import { FIELDS, H1, H2, N_IN, RATE_THRESHOLDS } from "@/lib/net";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -17,8 +17,8 @@ const bit = (v: bigint | number | null, i: number) =>
   v === null ? false : typeof v === "bigint" ? ((v >> BigInt(i)) & 1n) === 1n : ((v >>> i) & 1) === 1;
 
 const INPUT_NAMES: Record<string, string> = {
-  size_bps: "size", dev_bps: "pool vs oracle", vol_bps: "movement", edge_bps: "trader's edge",
-  trader_trades: "trader's trades", trader_toxic: "trader's toxic",
+  size_bps: "size", dev_bps: "pool vs oracle", vol_bps: "movement", edge_bps: "trader’s edge",
+  trader_trades: "trader’s trades",
 };
 
 /** Every layer of the network for one input: what fired, and how each layer-2 unit moves the score. */
@@ -45,6 +45,14 @@ export function NetworkDiagram({ x, h1, h2, w, bias, score, fee, className }: Pr
               </div>
             );
           })}
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">trader’s toxic rate</span>
+            <div className="flex gap-0.5">
+              {RATE_THRESHOLDS.map((th, k) => (
+                <span key={th} title={`toxic rate ≥ ${th}%`} className={cn("size-2.5 rounded-[2px]", bit(x, at + k) ? "bg-foreground" : "bg-muted")} />
+              ))}
+            </div>
+          </div>
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">direction</span>
             <div className="flex gap-0.5">

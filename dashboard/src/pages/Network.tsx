@@ -8,7 +8,7 @@ import { StepLines } from "@/kit/charts/step-lines";
 import { Widget, WidgetHeader, WidgetValue } from "@/kit/widgets/widget";
 import { fmt } from "@/lib/chain";
 import { deployment, txUrl } from "@/lib/deployment";
-import { BIAS0, CLAMP, FIELDS, H1, H2, MARGIN, N_IN, STEP } from "@/lib/net";
+import { BIAS0, CLAMP, FIELDS, H1, H2, MARGIN, N_IN, RATE_THRESHOLDS, STEP } from "@/lib/net";
 import { useApp } from "@/lib/store";
 
 const wConfig = { w: { label: "Weight", color: "var(--chart-1)" } } satisfies ChartConfig;
@@ -19,7 +19,7 @@ const INPUTS: [string, string][] = [
   ["vol_bps", "Pool price against the last checkpoint"],
   ["edge_bps", "The trader's gain against Reflector's price, before the fee"],
   ["trader_trades", "The trader's settled trades, stored by the pool"],
-  ["trader_toxic", "Of those, how many settled toxic"],
+
 ];
 
 export function Network() {
@@ -66,13 +66,14 @@ export function Network() {
         <WidgetHeader title="How it decides and learns" />
         <div className="grid grid-cols-1 gap-6 px-5 text-sm lg:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <p><span className="font-medium">Inputs, {N_IN} bits, all read on-chain.</span> Each number is thermometer-encoded: bit k is on when the value is at least 2<sup>k</sup>.</p>
+            <p><span className="font-medium">Inputs, {N_IN} bits, all read on-chain.</span> Each number is thermometer-encoded: bit k is on when the value is at least 2<sup>k</sup>. The trader’s toxic rate uses linear thresholds instead.</p>
             <Table>
               <TableHeader><TableRow><TableHead>Input</TableHead><TableHead>What it is</TableHead><TableHead className="text-end">Bits</TableHead></TableRow></TableHeader>
               <TableBody>
                 {INPUTS.map(([k, d]) => (
                   <TableRow key={k}><TableCell className="num">{k}</TableCell><TableCell className="text-muted-foreground">{d}</TableCell><TableCell className="num text-end">{FIELDS.find((f) => f[0] === k)?.[1]}</TableCell></TableRow>
                 ))}
+                <TableRow><TableCell className="num">toxic_rate</TableCell><TableCell className="text-muted-foreground">Of the trader’s settled trades, the share that settled toxic: on at {RATE_THRESHOLDS.join(", ")}%</TableCell><TableCell className="num text-end">{RATE_THRESHOLDS.length}</TableCell></TableRow>
                 <TableRow><TableCell className="num">away</TableCell><TableCell className="text-muted-foreground">The trade pushes the price away from Reflector’s</TableCell><TableCell className="num text-end">2</TableCell></TableRow>
               </TableBody>
             </Table>
