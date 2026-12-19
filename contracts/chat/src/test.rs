@@ -90,7 +90,7 @@ fn wasm_fits_the_instruction_limit() {
         println!("CHAT_WASM not set; skipping the Wasm cost check");
         return;
     };
-    let wasm = std::fs::read(path).unwrap();
+    let wasm = std::fs::read(&path).unwrap();
     let env = Env::default();
     env.cost_estimate().budget().reset_unlimited();
     let pool = env.register(TestPool, ());
@@ -101,18 +101,21 @@ fn wasm_fits_the_instruction_limit() {
     let mut full: std::vec::Vec<u32> = h.to_vec();
     full.extend_from_slice(&want[..want.len().saturating_sub(1)]);
 
-    env.cost_estimate().budget().reset_unlimited();
-    let step = c.next_token(&v(&env, &full));
-    let next_cpu = env.cost_estimate().budget().cpu_instruction_cost();
-    let next_mem = env.cost_estimate().budget().memory_bytes_cost();
-    assert_eq!(step.token, *want.last().unwrap());
+    // cost against history length, to see the fixed part and the part per token
+    let mut worst = 0u64;
+    for n in [1usize, 26, 40, 55, full.len()] {
+        env.cost_estimate().budget().reset_unlimited();
+        let ok = c.try_next_token(&v(&env, &full[..n])).is_ok();
+        let cpu = env.cost_estimate().budget().cpu_instruction_cost();
+        println!("{}: next_token at {} tokens: {} CPU instructions{}", path, n, cpu, if ok { "" } else { " (over the limit)" });
+        worst = worst.max(if ok { cpu } else { u64::MAX });
+    }
+    assert_eq!(c.next_token(&v(&env, &full)).token, *want.last().unwrap());
 
     env.cost_estimate().budget().reset_unlimited();
     let r = c.reply(&v(&env, h), &(m::CTX as u32));
     let reply_cpu = env.cost_estimate().budget().cpu_instruction_cost();
     assert_eq!(r.tokens, v(&env, want));
-
-    println!("next_token at {} tokens: {} CPU instructions, {} bytes", full.len(), next_cpu, next_mem);
     println!("reply of {} tokens: {} CPU instructions", want.len(), reply_cpu);
-    assert!(next_cpu < 400_000_000 && reply_cpu < 400_000_000);
+    assert!(worst < 400_000_000 && reply_cpu < 400_000_000);
 }

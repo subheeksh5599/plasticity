@@ -28,7 +28,11 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_chat.wasm)
           echo "chat wasm: $size bytes"
           test "$size" -lt 131072
-          CHAT_WASM=$PWD/target/wasm32v1-none/release/plasticity_chat.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
+          cp target/wasm32v1-none/release/plasticity_chat.wasm /tmp/chat-o3.wasm
+          cargo build --release --target wasm32v1-none -p plasticity-chat --config 'profile.release.package.plasticity-chat-model.opt-level="z"'
+          cp target/wasm32v1-none/release/plasticity_chat.wasm /tmp/chat-oz.wasm
+          CHAT_WASM=/tmp/chat-oz.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture || true
+          CHAT_WASM=/tmp/chat-o3.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
