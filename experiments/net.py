@@ -5,7 +5,7 @@ on-chain inputs and the score sets the fee. After a settle delay anyone can sett
 the contract prices it at the oracle and labels it toxic (+1) if the trader won at the pool's
 expense, otherwise benign (-1). The output layer learns from that label in the same transaction.
 
-    x    61 input bits, thermometer-encoded from six on-chain numbers and a direction pair
+    x    64 input bits: five thermometer-encoded on-chain numbers, the trader's toxic rate, a direction pair
     h1   64 units   popcount(x  & P1_j) - popcount(x  & N1_j) + B1_j >= 0   trained offline, frozen
     h2   32 units   popcount(h1 & P2_k) - popcount(h1 & N2_k) + B2_k >= 0   trained offline, frozen
     s    bias + sum_k (h2_k ? w_k : -w_k)                                  starts trained, learns on-chain
@@ -30,31 +30,47 @@ CLAMP = 2000
 BASE_FEE_BPS = 30
 MAX_FEE_BPS = 1000
 
-FIELDS = [                 # (name, thermometer bits); all read on-chain at swap time
+FIELDS = [                 # (name, thermometer bits: bit k on when value >= 2^k); read on-chain at swap time
     ("size_bps", 14),      # trade size against the input reserve, basis points
     ("dev_bps", 12),       # pool price vs oracle price, basis points
     ("vol_bps", 12),       # pool price move since the last checkpoint, basis points
     ("edge_bps", 12),      # the trader's gain against the oracle price at swap time (0 if none), basis points
     ("trader_trades", 5),  # this trader's settled trades
-    ("trader_toxic", 4),   # of those, how many were toxic
 ]
+# The trader's toxic rate, 100 * toxic / trades (0 with no settled trades), on linear thresholds.
+# A rate, not a count: a count saturates, so a busy trader that is toxic 40% of the time and one
+# that is toxic 75% of the time would look the same.
+RATE_THRESHOLDS = [20, 30, 40, 50, 60, 70, 80]
 DIRECTION = 2              # one-hot: trade moves the pool price toward / away from the oracle
-N_IN = sum(b for _, b in FIELDS) + DIRECTION   # 61
-assert N_IN == W["n_in"]
+N_IN = sum(b for _, b in FIELDS) + len(RATE_THRESHOLDS) + DIRECTION   # 64
+# The trained layers. Only the encoder is usable while weights.json is for another input layout
+# (between an input change and the retrain); anything that runs the network then refuses.
+WEIGHTS_MATCH = W["n_in"] == N_IN
+if WEIGHTS_MATCH:
+    L1_POS = [int(v) for v in W["l1_pos"]]; L1_NEG = [int(v) for v in W["l1_neg"]]; L1_BIAS = W["l1_bias"]
+    L2_POS = [int(v) for v in W["l2_pos"]]; L2_NEG = [int(v) for v in W["l2_neg"]]; L2_BIAS = W["l2_bias"]
+    OUT_W0 = W["out_w"]; OUT_BIAS0 = W["out_bias"]
 
-L1_POS = [int(v) for v in W["l1_pos"]]; L1_NEG = [int(v) for v in W["l1_neg"]]; L1_BIAS = W["l1_bias"]
-L2_POS = [int(v) for v in W["l2_pos"]]; L2_NEG = [int(v) for v in W["l2_neg"]]; L2_BIAS = W["l2_bias"]
-OUT_W0 = W["out_w"]; OUT_BIAS0 = W["out_bias"]
+
+def _need_weights():
+    if not WEIGHTS_MATCH:
+        raise SystemExit(f"experiments/weights.json is for {W['n_in']} inputs, the spec has {N_IN}: run training/train.py")
 
 
 def frozen_digest():
     """sha256 over the frozen layers, in a fixed byte layout the contract reproduces."""
+    _need_weights()
     b = bytearray()
     for v in L1_POS + L1_NEG + L2_POS + L2_NEG:
         b += v.to_bytes(8, "little")
     for v in L1_BIAS + L2_BIAS:
         b += int(v).to_bytes(4, "little", signed=True)
     return hashlib.sha256(bytes(b)).hexdigest()
+
+
+def toxic_pct(t):
+    n = int(t["trader_trades"])
+    return int(t["trader_toxic"]) * 100 // n if n else 0
 
 
 def encode(t):
@@ -65,6 +81,11 @@ def encode(t):
             if v >= (1 << k):
                 x |= 1 << (at + k)
         at += bits
+    pct = toxic_pct(t)
+    for k, th in enumerate(RATE_THRESHOLDS):
+        if int(t["trader_trades"]) > 0 and pct >= th:
+            x |= 1 << (at + k)
+    at += len(RATE_THRESHOLDS)
     return x | ((2 if t["away"] else 1) << at)
 
 
@@ -81,6 +102,7 @@ def layer(x, pos, neg, bias):
 
 
 def forward(x):
+    _need_weights()
     h1 = layer(x, L1_POS, L1_NEG, L1_BIAS)
     h2 = layer(h1, L2_POS, L2_NEG, L2_BIAS)
     return h1, h2
@@ -111,6 +133,7 @@ def xorshift32(s):
 
 
 def golden():
+    _need_weights()
     s = 12345
 
     def nxt(m):
@@ -121,8 +144,9 @@ def golden():
     w, bias = list(OUT_W0), OUT_BIAS0
     out = {"n_in": N_IN, "frozen_sha256": frozen_digest(), "steps": []}
     for _ in range(400):
+        trades = nxt(40)
         t = {"size_bps": nxt(20000), "dev_bps": nxt(5000), "vol_bps": nxt(5000), "edge_bps": nxt(3000),
-             "trader_trades": nxt(40), "trader_toxic": nxt(20), "away": nxt(2)}
+             "trader_trades": trades, "trader_toxic": nxt(trades + 1), "away": nxt(2)}
         label = 1 if nxt(3) == 0 else -1
         x = encode(t)
         h1, h2 = forward(x)
