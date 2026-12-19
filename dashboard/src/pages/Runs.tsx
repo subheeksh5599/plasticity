@@ -21,6 +21,7 @@ const LESSONS: Record<number, { setting: string; showed: string; changed: string
   4: { setting: "step 16 + edge", showed: "Toxic trades paid more, but each settle swung every score by up to 1,024", changed: "Step 1, chosen on held-out seeds of a local market model" },
   5: { setting: "step 1 + edge", showed: "Toxic trades paid 80 bps against 37 for benign in the later half; the arb agent skipped 40 trades", changed: "Shorter rent on stored trades" },
   6: { setting: "61 → 64 → 1", showed: "Toxic 73 bps vs benign 32 in the later half, 29% of toxic losses won back. But the network starts from zero and needs ~100 settles to price anything", changed: "Two hidden layers trained on pools 5–6’s 388 labelled trades, compiled in; a run_model entry point" },
+  7: { setting: "61 → 64 → 32 → 1", showed: "Toxic trades paid 107 bps against 44 for benign; extra fees won back 125% of toxic losses. Tested on 14 days of real mainnet flow, the trader’s record saturated: a bot toxic 75% of the time looked like one toxic 40%", changed: "The trader’s toxic rate replaces the count (64 inputs); retrained on 18,277 mainnet trades plus testnet" },
 };
 
 const pools = Object.keys(deployments)
@@ -77,7 +78,7 @@ export function Runs() {
               })}
               <TableRow>
                 <TableCell><a className="num inline-flex items-center gap-1 hover:underline" href={contractUrl(deployment.pool)} target="_blank" rel="noreferrer">{pools.length + 1} · {short(deployment.pool)} <ExternalLinkIcon className="size-3.5" /></a></TableCell>
-                <TableCell className="whitespace-nowrap text-muted-foreground">61 → 64 → 32 → 1</TableCell>
+                <TableCell className="whitespace-nowrap text-muted-foreground">64 → 64 → 32 → 1</TableCell>
                 <TableCell colSpan={7} className="text-muted-foreground">Live now. See the Overview.</TableCell>
               </TableRow>
             </TableBody>

@@ -10,6 +10,7 @@ import { NetworkDiagram } from "@/components/network-diagram";
 import { addr, invoke, read, readAt, type Inference, type ModelInfo } from "@/lib/chain";
 import { contractUrl, deployment, short, txUrl } from "@/lib/deployment";
 import { encode, fee, forward, score } from "@/lib/net";
+import * as pk from "@/lib/passkey";
 import { useApp } from "@/lib/store";
 import weights from "../../../experiments/weights.json";
 import { nativeToScVal } from "@stellar/stellar-sdk";
@@ -29,7 +30,7 @@ const SLIDERS: { key: keyof Inputs; label: string; max: number; unit: string }[]
   { key: "vol_bps", label: "Recent movement", max: 1000, unit: "bps" },
   { key: "edge_bps", label: "Trader's edge vs the oracle", max: 500, unit: "bps" },
   { key: "trader_trades", label: "Trader's settled trades", max: 31, unit: "" },
-  { key: "trader_toxic", label: "Of those, toxic", max: 15, unit: "" },
+  { key: "trader_toxic", label: "Of those, toxic", max: 31, unit: "" },
 ];
 
 const args = (who: string, t: Inputs) => [
@@ -39,14 +40,14 @@ const args = (who: string, t: Inputs) => [
 ];
 
 export function Model() {
-  const { net, wallet, trades } = useApp();
+  const { net, wallet, trades, passkey } = useApp();
   const [t, setT] = useState<Inputs>(PRESETS[1].t);
   const [res, setRes] = useState<{ inf: Inference; ledger: number; raw: string; cpu: number | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState<ModelInfo | null>(null);
   const [recorded, setRecorded] = useState<string | null>(null);
-  const who = wallet?.publicKey() ?? deployment.lp;
+  const who = passkey ?? wallet?.publicKey() ?? deployment.lp;
 
   useEffect(() => { read<ModelInfo>("model").then(setModel).catch(() => setModel(null)); }, []);
 
@@ -75,10 +76,10 @@ export function Model() {
   const agrees = !!(inf && local && BigInt(inf.x) === local.x && BigInt(inf.h1) === local.h1 && Number(inf.h2) === local.h2 && Number(inf.score) === local.score);
 
   const record = async () => {
-    if (!wallet) { toast.add({ type: "error", title: "Set up a testnet wallet first", description: "On the Trade page, one click." }); return; }
+    if (!passkey && !wallet) { toast.add({ type: "error", title: "Set up a wallet first", description: "On the Trade page: one tap for a passkey wallet." }); return; }
     setBusy(true);
     try {
-      const sent = await invoke<Inference>(wallet, "run_model", ...args(wallet.publicKey(), t));
+      const sent = passkey ? await pk.poolCall<Inference>("run_model", args(passkey, t)) : await invoke<Inference>(wallet!, "run_model", ...args(wallet!.publicKey(), t));
       setRecorded(sent.hash);
       toast.add({ type: "success", title: `Recorded on-chain: score ${sent.result.score}, fee ${sent.result.fee_bps} bps`, actionProps: { children: "Explorer", onClick: () => window.open(txUrl(sent.hash), "_blank") } });
     } catch (e) {
@@ -89,6 +90,9 @@ export function Model() {
   };
 
   const rep = weights.report;
+  const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+  const mainTrades = rep.data.mainnet_trades;
+  const testnetTrades = rep.data.testnet_trades;
   const last = trades[0];
 
   return (
@@ -120,7 +124,12 @@ export function Model() {
                   min={0}
                   max={s.max}
                   value={t[s.key] as number}
-                  onChange={(e) => setT({ ...t, [s.key]: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    const next = { ...t, [s.key]: v };
+                    if (next.trader_toxic > next.trader_trades) next.trader_toxic = next.trader_trades; // a rate can't pass 100%
+                    setT(next);
+                  }}
                   className="h-2 w-full cursor-pointer accent-[var(--primary)]"
                 />
               </div>
@@ -167,7 +176,7 @@ export function Model() {
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button size="sm" onClick={record} disabled={busy || !inf}>{busy ? "Recording…" : "Record this run on-chain"}</Button>
                 {recorded && <a className="num inline-flex items-center gap-1 text-sm hover:underline" href={txUrl(recorded)} target="_blank" rel="noreferrer">tx {short(recorded, 6)} <ExternalLinkIcon className="size-3.5" /></a>}
-                {!wallet && <span className="text-xs text-muted-foreground">Needs the testnet wallet from the Trade page.</span>}
+                {!wallet && !passkey && <span className="text-xs text-muted-foreground">Needs a wallet from the Trade page.</span>}
               </div>
             </div>
             {res && (
@@ -183,24 +192,24 @@ result XDR ${res.raw}`}</pre>
       </div>
 
       <Widget>
-        <WidgetHeader title="Where the model came from" />
+        <WidgetHeader title="Where the model came from, and what it can’t do yet" />
         <div className="grid grid-cols-1 gap-6 px-5 text-sm lg:grid-cols-2">
           <ul className="flex flex-col gap-2 text-muted-foreground">
-            <li><span className="font-medium text-foreground">Trained on real testnet trades.</span> {rep.data.train} swaps from pools 5 and 6, each with the exact input bits the contract saw and the label it computed at settle.</li>
-            <li><span className="font-medium text-foreground">Layers 1 and 2 are frozen in the contract.</span> Every weight is −1, 0 or +1 ({weights.report.weights_nonzero.layer1 + weights.report.weights_nonzero.layer2} of them non-zero), compiled into the Wasm. The contract reports their hash: <span className="num text-foreground">{model ? `${model.frozen_sha256.slice(0, 16)}…` : "reading"}</span>.</li>
+            <li><span className="font-medium text-foreground">Trained on real Stellar trades.</span> {mainTrades.toLocaleString("en-US")} trades of $1 or more from Stellar mainnet’s XLM/USDC constant-product pool over 14 days, plus {testnetTrades.toLocaleString("en-US")} trades on our testnet pools. Every label follows the contract’s own rule: the pool’s result at the oracle price five minutes later.</li>
+            <li><span className="font-medium text-foreground">Layers 1 and 2 are frozen in the contract.</span> Every weight is −1, 0 or +1 ({rep.weights_nonzero.layer1 + rep.weights_nonzero.layer2} of them non-zero), compiled into the Wasm. The contract reports their hash: <span className="num text-foreground">{model ? `${model.frozen_sha256.slice(0, 16)}…` : "reading"}</span>.</li>
             <li><span className="font-medium text-foreground">The output layer keeps learning.</span> It started from training and moves on every settle that misses its margin: {model?.steps ?? 0} learning steps on this pool so far.</li>
+            <li><span className="font-medium text-foreground">The problem is real on mainnet.</span> Before fees, traders took 24 bps of every dollar traded from that pool’s liquidity providers, measured against the price five minutes later ($1,997 on $833k over two weeks). Its flat 30 bps fee happened to cover it.</li>
           </ul>
           <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground">Held-out test: the latest {rep.data.test} trades of pool 6, never seen in training.</p>
+            <p className="text-muted-foreground">Held-out tests, scored once, never seen in training.</p>
             <table className="w-full text-sm">
-              <thead className="text-muted-foreground"><tr><th className="py-1 text-start font-normal"></th><th className="text-end font-normal">Accuracy</th><th className="text-end font-normal">Toxic caught</th><th className="text-end font-normal">Benign flagged</th></tr></thead>
+              <thead className="text-muted-foreground"><tr><th className="py-1 text-start font-normal"></th><th className="text-end font-normal">Network</th><th className="text-end font-normal">Majority guess</th><th className="text-end font-normal">Fee toxic / benign</th></tr></thead>
               <tbody className="num">
-                <tr className="border-t"><td className="py-1.5">This network</td><td className="text-end">{(rep.new_network_test.accuracy * 100).toFixed(1)}%</td><td className="text-end">{rep.new_network_test.toxic_caught}</td><td className="text-end">{rep.new_network_test.benign_flagged}</td></tr>
-                <tr className="border-t"><td className="py-1.5">Pool 6’s smaller network, after 300 settles</td><td className="text-end">{(rep.baseline_test.fee_charged_live.accuracy * 100).toFixed(1)}%</td><td className="text-end">{rep.baseline_test.fee_charged_live.toxic_caught}</td><td className="text-end">{rep.baseline_test.fee_charged_live.benign_flagged}</td></tr>
-                <tr className="border-t"><td className="py-1.5">Always “benign”</td><td className="text-end">{(rep.baseline_test.always_benign.accuracy * 100).toFixed(1)}%</td><td className="text-end">{rep.baseline_test.always_benign.toxic_caught}</td><td className="text-end">{rep.baseline_test.always_benign.benign_flagged}</td></tr>
+                <tr className="border-t"><td className="py-1.5">Mainnet, last 4 days ({rep.test_mainnet.n.toLocaleString("en-US")} trades)</td><td className="text-end">{pct(rep.test_mainnet.network.accuracy)}</td><td className="text-end">{pct(rep.test_mainnet.majority_accuracy)}</td><td className="text-end">{Math.round(rep.test_mainnet.network.avg_fee_toxic_bps)} / {Math.round(rep.test_mainnet.network.avg_fee_benign_bps)} bps</td></tr>
+                <tr className="border-t"><td className="py-1.5">Testnet, newest {rep.test_testnet.n} trades</td><td className="text-end">{pct(rep.test_testnet.network.accuracy)}</td><td className="text-end">{pct(rep.test_testnet.majority_accuracy)}</td><td className="text-end">{Math.round(rep.test_testnet.network.avg_fee_toxic_bps)} / {Math.round(rep.test_testnet.network.avg_fee_benign_bps)} bps</td></tr>
               </tbody>
             </table>
-            <p className="text-xs text-muted-foreground">Not more accurate than the smaller network after its 300 on-chain lessons. Its gain is pricing from the first trade: about {Math.round(rep.new_network_test.avg_fee_toxic)} bps on trades that turned out toxic against {Math.round(rep.new_network_test.avg_fee_benign)} on benign ones.</p>
+            <p className="text-xs text-muted-foreground">On real mainnet flow the network does not beat a guess yet. The losses there are spread thinly over most traders rather than coming from a few it can recognise, and the contract sees a price up to five minutes old while real arbitrage trades against the live one. On testnet our arbitrage agent is recognisable, and the network prices it.</p>
           </div>
         </div>
       </Widget>
