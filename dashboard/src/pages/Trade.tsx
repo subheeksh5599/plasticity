@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLinkIcon, RefreshCwIcon, WalletIcon } from "lucide-react";
+import { ExternalLinkIcon, FingerprintIcon, RefreshCwIcon, WalletIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,20 +14,22 @@ import {
   addTrustline, addr, fmt, friendbot, i128, invoke, read, u32, PRICE_ONE, UNIT,
   type Quote, type Settlement, type TradeRef,
 } from "@/lib/chain";
-import { accountUrl, deployment, short, txUrl } from "@/lib/deployment";
+import { accountUrl, contractUrl, deployment, short, txUrl } from "@/lib/deployment";
+import * as pk from "@/lib/passkey";
 import { useApp } from "@/lib/store";
 
 const A = deployment.tokenA;
 const B = deployment.tokenB;
 
 export function Trade() {
-  const { wallet, bal, newWallet, refreshWallet, trades, latest, config, price } = useApp();
+  const { wallet, bal, newWallet, refreshWallet, trades, latest, config, price, passkey, pkBal, setPasskey } = useApp();
   const [dir, setDir] = useState<"sell" | "buy">("sell");
   const [amount, setAmount] = useState("25");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const me = wallet?.publicKey() ?? null;
+  const me = passkey ?? wallet?.publicKey() ?? null;
+  const [showKey, setShowKey] = useState(false);
 
   const aIn = dir === "sell";
   const units = useMemo(() => {
@@ -73,9 +75,26 @@ export function Trade() {
     toast.add({ type: "success", title: "Wallet ready", description: "10,000 test XLM from friendbot and a trustline for PUSD. Sell some XLM to get PUSD." });
   });
 
+  const createPasskey = () => step("Passkey wallet", async () => {
+    const id = await pk.create();
+    setPasskey(id);
+    await pk.faucet(id);
+    await refreshWallet();
+    toast.add({ type: "success", title: "Passkey wallet ready", description: "A smart wallet signed by your passkey, with 200 test XLM and 2,000 PUSD. Fees are sponsored." });
+  });
+  const fundPasskey = () => step("Test tokens", async () => {
+    if (!passkey) return;
+    await pk.faucet(passkey);
+    await refreshWallet();
+    toast.add({ type: "success", title: "Funded", description: "200 test XLM and 2,000 PUSD." });
+  });
+  const connectPasskey = () => step("Passkey wallet", async () => { setPasskey(await pk.connect()); });
+  const leavePasskey = () => step("Disconnect", async () => { await pk.disconnect(); setPasskey(null); });
+
   const swap = () => step("Swap", async () => {
-    if (!wallet || !quote) return;
-    const sent = await invoke<TradeRef>(wallet, "swap", addr(wallet.publicKey()), addr(aIn ? A.contract : B.contract), i128(units), i128((quote.amount_out * 99n) / 100n));
+    if (!me || !quote) return;
+    const args = [addr(me), addr(aIn ? A.contract : B.contract), i128(units), i128((quote.amount_out * 97n) / 100n)];
+    const sent = passkey ? await pk.poolCall<TradeRef>("swap", args) : await invoke<TradeRef>(wallet!, "swap", ...args);
     toast.add({
       type: "success",
       title: `Trade #${sent.result.id} done at ${quote.fee_bps} bps`,
@@ -86,8 +105,8 @@ export function Trade() {
   });
 
   const settle = (trader: string, n: number, id: number) => step("Settle", async () => {
-    if (!wallet) return;
-    const s = await invoke<Settlement>(wallet, "settle", addr(trader), u32(n));
+    const s = passkey ? await pk.poolCall<Settlement>("settle", [addr(trader), u32(n)]) : wallet ? await invoke<Settlement>(wallet, "settle", addr(trader), u32(n)) : null;
+    if (!s) return;
     toast.add({
       type: "success",
       title: `Trade #${id} settled ${s.result.label > 0 ? "toxic" : "benign"}`,
@@ -97,8 +116,9 @@ export function Trade() {
     void useApp.getState().refresh();
   });
 
-  const ready = !!wallet && !!bal?.exists && bal.pusd !== null;
-  const have = bal ? (aIn ? bal.xlm - 2n * UNIT : bal.pusd ?? 0n) : 0n;
+  const keyReady = !!wallet && !!bal?.exists && bal.pusd !== null;
+  const ready = passkey ? !!pkBal : keyReady;
+  const have = passkey ? (pkBal ? (aIn ? pkBal.xlm : pkBal.pusd) : 0n) : bal ? (aIn ? bal.xlm - 2n * UNIT : bal.pusd ?? 0n) : 0n;
   const enough = units > 0n && units <= have;
   const worth = quote && price ? (aIn ? (units * price[1]) / PRICE_ONE : quote.amount_out) : null;
 
@@ -106,25 +126,49 @@ export function Trade() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Trade"
-        description="Swap against the live pool from a throwaway testnet wallet. The network prices your trade on-chain, and learns from it when it settles."
+        description="Swap against the live pool from a passkey wallet. The network prices your trade on-chain, and learns from it when it settles."
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Widget>
-          <WidgetHeader title="Your testnet wallet" icon={WalletIcon} action={wallet && <Button variant="ghost" size="icon-sm" aria-label="Refresh balances" onClick={() => void refreshWallet()}><RefreshCwIcon /></Button>} />
+          <WidgetHeader title="Your wallet" icon={passkey ? FingerprintIcon : WalletIcon} action={me && <Button variant="ghost" size="icon-sm" aria-label="Refresh balances" onClick={() => void refreshWallet()}><RefreshCwIcon /></Button>} />
           <div className="flex flex-col gap-4 px-5">
-            {wallet ? (
+            {passkey ? (
               <div className="flex flex-col gap-1 text-sm">
-                <a className="num inline-flex items-center gap-1 hover:underline" href={accountUrl(wallet.publicKey())} target="_blank" rel="noreferrer">{short(wallet.publicKey(), 6)} <ExternalLinkIcon className="size-3.5" /></a>
-                <span className="num text-muted-foreground">
-                  {bal?.exists ? `${fmt(bal.xlm)} XLM · ${bal.pusd === null ? "no PUSD trustline" : `${fmt(bal.pusd)} PUSD`}` : "not funded yet"}
+                <span className="flex items-center gap-2">
+                  <StatusBadge tone="success">Passkey</StatusBadge>
+                  <a className="num inline-flex items-center gap-1 hover:underline" href={contractUrl(passkey)} target="_blank" rel="noreferrer">{short(passkey, 6)} <ExternalLinkIcon className="size-3.5" /></a>
                 </span>
+                <span className="num text-muted-foreground">{pkBal ? `${fmt(pkBal.xlm)} XLM · ${fmt(pkBal.pusd)} PUSD` : "reading balances"}</span>
+                <span className="text-xs text-muted-foreground">A smart wallet (OpenZeppelin smart account) whose only signer is your passkey. Every swap asks for your fingerprint or face; our relay pays the fee and cannot sign for you.</span>
+                <div className="flex flex-wrap gap-2">
+                  {pkBal && pkBal.xlm === 0n && pkBal.pusd === 0n && <Button size="sm" onClick={fundPasskey} disabled={!!busy}>{busy === "Test tokens" ? "Funding…" : "Get test tokens"}</Button>}
+                  <Button variant="ghost" size="sm" onClick={leavePasskey} disabled={!!busy}>Disconnect</Button>
+                </div>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No wallet yet. One click makes a new testnet key in this browser and funds it from friendbot.</p>
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">Trade with a passkey: no seed phrase, no extension, no fees. One tap makes a smart wallet on Stellar testnet and funds it with test tokens.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={createPasskey} disabled={!!busy || !pk.passkeysSupported()}>{busy === "Passkey wallet" ? "Working…" : "Create a passkey wallet"}</Button>
+                  <Button variant="outline" onClick={connectPasskey} disabled={!!busy || !pk.passkeysSupported()}>I have one</Button>
+                </div>
+                {!pk.passkeysSupported() && <p className="text-xs text-muted-foreground">This browser has no passkey support. Use a test key instead.</p>}
+                <button className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setShowKey(!showKey)}>{showKey ? "Hide" : "Or use a throwaway test key"}</button>
+                {showKey && (
+                  <div className="flex flex-col gap-2 rounded-xl border p-3">
+                    {wallet && (
+                      <div className="flex flex-col gap-1 text-sm">
+                        <a className="num inline-flex items-center gap-1 hover:underline" href={accountUrl(wallet.publicKey())} target="_blank" rel="noreferrer">{short(wallet.publicKey(), 6)} <ExternalLinkIcon className="size-3.5" /></a>
+                        <span className="num text-muted-foreground">{bal?.exists ? `${fmt(bal.xlm)} XLM · ${bal.pusd === null ? "no PUSD trustline" : `${fmt(bal.pusd)} PUSD`}` : "not funded yet"}</span>
+                      </div>
+                    )}
+                    {!keyReady && <Button variant="outline" size="sm" onClick={setup} disabled={!!busy}>{busy === "Wallet setup" ? "Setting up…" : "Create and fund a test key"}</Button>}
+                    <p className="text-xs text-muted-foreground">The key lives in this browser’s storage and holds test tokens with no value.</p>
+                  </div>
+                )}
+              </div>
             )}
-            {!ready && <Button onClick={setup} disabled={!!busy}>{busy === "Wallet setup" ? "Setting up…" : "Create and fund a testnet wallet"}</Button>}
-            <p className="text-xs text-muted-foreground">Testnet only. The key lives in this browser’s storage and holds test tokens with no value.</p>
           </div>
         </Widget>
 
