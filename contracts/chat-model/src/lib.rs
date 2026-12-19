@@ -81,6 +81,30 @@ fn matvec<const N: usize>(x: &[i32], w: usize, b: usize, out: &mut [i32; N]) {
     }
 }
 
+/// The same, for an input that is mostly zeros (the feed-forward block after ReLU): only the
+/// non-zero inputs are visited.
+fn matvec_sparse<const N: usize>(x: &[i32], w: usize, b: usize, out: &mut [i32; N]) {
+    let n_in = x.len();
+    let mut idx = [0usize; FF];
+    let mut val = [0i32; FF];
+    let mut k = 0;
+    for (i, &xi) in x.iter().enumerate() {
+        if xi != 0 {
+            idx[k] = i;
+            val[k] = xi;
+            k += 1;
+        }
+    }
+    for (j, o) in out.iter_mut().enumerate() {
+        let row = &BLOB[w + j * n_in..w + (j + 1) * n_in];
+        let mut acc = b32(b + 4 * j);
+        for t in 0..k {
+            acc += val[t] * (row[idx[t]] as i8 as i32);
+        }
+        *o = acc;
+    }
+}
+
 /// The smallest right shift that brings max |v| to 127 or less, then clip.
 fn shift_to_127(v: &mut [i32]) {
     let mut amax: i32 = 0;
@@ -211,7 +235,7 @@ impl Engine {
             }
             shift_to_127(&mut hdn);
             let mut dn = [0i32; D];
-            matvec(&hdn, w + WDOWN, b + BDOWN, &mut dn);
+            matvec_sparse(&hdn, w + WDOWN, b + BDOWN, &mut dn);
             shift_to_127(&mut dn);
             for c in 0..D {
                 x[c] = (r[c] + dn[c]).clamp(-127, 127);
