@@ -28,6 +28,16 @@ export function Overview() {
   const byKind = (k: string) => trades.filter((t) => roleOf(t.trader, me).kind === k);
   const arb = byKind("arb");
   const noise = byKind("noise");
+  // For the people whose money is in the pool: the same settled trades, priced at a flat 30 bps versus
+  // the network's fee. Assumes the same trades would have happened at 30 bps (arbitrage that skipped a
+  // high quote would have traded, so this understates the difference).
+  const valuePusd = (t: Trade) => (p ? Number(t.a_in ? (t.amount_in * p[1]) / 10n ** 14n : t.amount_in) / 1e7 : 0);
+  const extra = (xs: Trade[]) => xs.reduce((a, t) => a + (Math.max(0, t.fee_bps - 30) / 1e4) * valuePusd(t), 0);
+  const taken = toxic.reduce((a, t) => a - Number(t.settle!.pool_pnl) / 1e7, 0);
+  const extraAll = extra(settled), extraToxic = extra(toxic);
+  const ours = new Set([...Object.values(deployment.agents), deployment.lp, ...(deployment.ourTestWallets ?? [])]);
+  const visitors = trades.filter((t) => !ours.has(t.trader));
+  const visitorWallets = new Set(visitors.map((t) => t.trader)).size;
   const dev = p && p[1] > 0n ? Number(((p[0] > p[1] ? p[0] - p[1] : p[1] - p[0]) * 10000n) / p[1]) : 0;
 
   return (
@@ -38,7 +48,32 @@ export function Overview() {
         actions={<Button nativeButton={false} render={<a href={href("trade")} />}>Make a trade <ArrowRightIcon data-icon="inline-end" /></Button>}
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Widget>
+        <WidgetHeader title="For the people whose money is in the pool" />
+        <div className="grid grid-cols-1 gap-4 px-5 sm:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted-foreground">Informed traders took</span>
+            <span className="num text-2xl font-semibold">{taken.toFixed(2)} PUSD</span>
+            <span className="text-xs text-muted-foreground">from the pool, on {toxic.length} trades that settled toxic</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted-foreground">The network charged them back</span>
+            <span className="num text-2xl font-semibold text-primary">{taken > 0 ? Math.round((100 * extraToxic) / taken) : 0}%</span>
+            <span className="text-xs text-muted-foreground">{extraToxic.toFixed(2)} PUSD in fees above the flat 30 bps, on those same trades</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted-foreground">Extra earned vs a flat 30 bps pool</span>
+            <span className="num text-2xl font-semibold">+{extraAll.toFixed(2)} PUSD</span>
+            <span className="text-xs text-muted-foreground">on all {settled.length} settled trades, at today’s price; ordinary trades mostly still pay 30</span>
+          </div>
+        </div>
+      </Widget>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Widget>
+          <WidgetHeader title="Outside traders" />
+          <WidgetValue value={visitorWallets} caption={`wallets that are not ours (agents and test wallets excluded), ${visitors.length} trades`} />
+        </Widget>
         <Widget>
           <WidgetHeader title="Trades" />
           <WidgetValue value={trades.length} caption={`${settled.length} settled, ${trades.length - settled.length} waiting`} />
