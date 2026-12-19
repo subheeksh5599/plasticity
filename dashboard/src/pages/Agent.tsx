@@ -70,7 +70,11 @@ const Tx = ({ hash, label }: { hash: string; label: string }) => (
 );
 
 function Outcome({ e }: { e: Entry }) {
-  if (e.error) return <StatusBadge tone="danger">Failed</StatusBadge>;
+  // The pool refuses a swap whose output fell more than 1% below the quote (contract error #4).
+  // The AI takes a minute or two to decide, so the price often moves first: that is the guard
+  // working, not a fault, and the decision itself is still committed on chain.
+  if (e.error && /slippage/i.test(e.error)) return <span title={e.error}><StatusBadge tone="warning">Skipped: price moved</StatusBadge></span>;
+  if (e.error) return <span title={e.error}><StatusBadge tone="danger">Failed</StatusBadge></span>;
   if (!e.tx) return <StatusBadge tone="muted" dot={false}>Waited</StatusBadge>;
   if (!e.settled) return <StatusBadge tone="neutral">Traded, settling</StatusBadge>;
   const won = -Number(e.settled.poolPnl) / 1e7;
