@@ -85,14 +85,14 @@ impl World<'_> {
 // --- behaviour ------------------------------------------------------------------------
 
 #[test]
-fn a_new_pool_charges_the_base_fee() {
+fn a_new_pool_charges_an_ordinary_trade_the_base_fee() {
     let w = world();
     let lp = w.funded(1_000_000 * UNIT);
     w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
     let t = w.funded(1_000 * UNIT);
     let q = w.pool.quote(&t, &w.a, &(100 * UNIT));
     assert_eq!(q.fee_bps, plasticity_net::BASE_FEE_BPS);
-    assert_eq!(q.score, plasticity_net::BIAS0 + w.pool.net().w.iter().map(|_| 0).sum::<i32>());
+    assert_eq!(q.score, plasticity_net::Weights::default().score(q.h2), "a new pool scores with the trained starting weights");
     let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
     let tr = w.pool.trade(&id.trader, &id.n).unwrap();
     assert_eq!(tr.fee_bps, q.fee_bps);
@@ -362,4 +362,37 @@ fn trades_are_numbered_per_trader() {
     assert_eq!(w.pool.trader_trades(&x), 2);
     assert_eq!(w.pool.trade(&y, &0).unwrap().id, 1);
     assert!(w.pool.trade(&y, &1).is_none());
+}
+
+// --- the model, callable directly -----------------------------------------------------------
+
+#[test]
+fn run_model_is_the_network_the_swap_uses() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000 * UNIT);
+    let q = w.pool.quote(&t, &w.a, &(500 * UNIT));
+    let r = w.pool.run_model(&t, &q.size_bps, &q.dev_bps, &q.vol_bps, &q.edge_bps, &q.trader_trades, &q.trader_toxic, &q.away);
+    assert_eq!((r.x, r.h1, r.h2, r.score, r.fee_bps), (q.x, q.hidden, q.h2, q.score, q.fee_bps));
+    let (h1, h2) = plasticity_net::forward(r.x);
+    assert_eq!((h1, h2), (r.h1, r.h2), "the contract's layers equal the crate's");
+    assert_eq!(w.pool.infer(&t, &r.x), r);
+}
+
+#[test]
+fn run_model_changes_nothing_and_records_an_event() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let net_before = w.pool.net();
+    let res_before = w.pool.reserves();
+    let caller = Address::generate(&w.env);
+    w.pool.run_model(&caller, &300, &250, &150, &110, &20, &15, &false);
+    assert_eq!(w.pool.net(), net_before);
+    assert_eq!(w.pool.reserves(), res_before);
+    assert_eq!(w.pool.trades(), 0);
+    let m = w.pool.model();
+    assert_eq!((m.n_in, m.h1, m.h2), (61, 64, 32));
+    assert_eq!(m.frozen_sha256, soroban_sdk::String::from_str(&w.env, plasticity_net::FROZEN_SHA256));
 }

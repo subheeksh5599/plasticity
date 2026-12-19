@@ -13,7 +13,7 @@
 //! `settle`, and only from a label the contract computes itself.
 #![no_std]
 
-use plasticity_net::{encode, fee_bps, hidden, Inputs, Weights, HIDDEN};
+use plasticity_net::{encode, fee_bps, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN};
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env,
     Symbol, Vec,
@@ -101,8 +101,10 @@ pub struct Trade {
     pub amount_out: i128,
     pub fee_bps: u32,
     pub score: i32,
-    /// The 64 hidden units the network lit for this trade, bit j = unit j.
+    /// Layer 1: the 64 hidden units the network lit for this trade, bit j = unit j.
     pub hidden: u64,
+    /// Layer 2: the 32 units the output layer reads; settle learns on these.
+    pub h2: u32,
     pub ledger: u32,
     pub settled: bool,
 }
@@ -124,6 +126,7 @@ pub struct Quote {
     /// The 61 encoded input bits the network saw.
     pub x: u64,
     pub hidden: u64,
+    pub h2: u32,
     pub size_bps: u32,
     pub dev_bps: u32,
     pub vol_bps: u32,
@@ -131,6 +134,34 @@ pub struct Quote {
     pub trader_trades: u32,
     pub trader_toxic: u32,
     pub away: bool,
+}
+
+/// One run of the network: every layer's output, as the contract computed it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Inference {
+    /// The 61 input bits.
+    pub x: u64,
+    /// Layer 1, 64 units.
+    pub h1: u64,
+    /// Layer 2, 32 units.
+    pub h2: u32,
+    /// The output: bias plus the learned weights over layer 2.
+    pub score: i32,
+    pub fee_bps: u32,
+    /// Learning steps the output layer had taken when this ran.
+    pub steps: u32,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModelInfo {
+    pub n_in: u32,
+    pub h1: u32,
+    pub h2: u32,
+    /// sha256 of the frozen layers compiled into this contract (hex).
+    pub frozen_sha256: soroban_sdk::String,
+    pub steps: u32,
 }
 
 #[contracttype]
@@ -192,6 +223,7 @@ pub struct Swapped {
     pub score: i32,
     pub x: u64,
     pub hidden: u64,
+    pub h2: u32,
 }
 
 #[contractevent(topics = ["settle"], data_format = "map")]
@@ -207,6 +239,17 @@ pub struct Settled {
     pub bias: i32,
     pub w_before: Vec<i32>,
     pub w_after: Vec<i32>,
+}
+
+#[contractevent(topics = ["infer"], data_format = "map")]
+pub struct Inferred {
+    #[topic]
+    pub caller: Address,
+    pub x: u64,
+    pub h1: u64,
+    pub h2: u32,
+    pub score: i32,
+    pub fee_bps: u32,
 }
 
 #[contractevent(topics = ["liquidity"], data_format = "map")]
@@ -237,7 +280,7 @@ fn reserves(env: &Env) -> (i128, i128) {
 
 fn load_net(env: &Env) -> Weights {
     let n: Net = env.storage().instance().get(&Key::Net).unwrap();
-    let mut w = Weights { w: [0; HIDDEN], bias: n.bias };
+    let mut w = Weights { w: [0; H2], bias: n.bias };
     for (j, v) in n.w.iter().enumerate() {
         w.w[j] = v;
     }
@@ -359,8 +402,8 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
         away,
     };
     let x = encode(&inputs);
-    let h = hidden(x);
-    let score = load_net(env).score(h);
+    let (h, h2) = forward(x);
+    let score = load_net(env).score(h2);
     let fee = fee_bps(score);
     Quote {
         amount_out: amount_out(amount_in, fee, r_in, r_out),
@@ -368,6 +411,7 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
         score,
         x,
         hidden: h,
+        h2,
         size_bps: inputs.size_bps,
         dev_bps: inputs.dev_bps,
         vol_bps: inputs.vol_bps,
@@ -514,6 +558,7 @@ impl Pool {
             fee_bps: q.fee_bps,
             score: q.score,
             hidden: q.hidden,
+            h2: q.h2,
             ledger: seq,
             settled: false,
         };
@@ -527,7 +572,7 @@ impl Pool {
         token::Client::new(&env, tout).transfer(&here, &trader, &q.amount_out);
 
         bump_instance(&env);
-        Swapped { id, trader: trader.clone(), n, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, x: q.x, hidden: q.hidden }
+        Swapped { id, trader: trader.clone(), n, a_in, amount_in, amount_out: q.amount_out, fee_bps: q.fee_bps, score: q.score, x: q.x, hidden: q.hidden, h2: q.h2 }
             .publish(&env);
         TradeRef { id, trader, n }
     }
@@ -554,7 +599,7 @@ impl Pool {
 
         let mut w = load_net(&env);
         let before = to_vec(&env, &w);
-        let learned = w.learn(t.hidden, label);
+        let learned = w.learn(t.h2, label);
         let n: Net = env.storage().instance().get(&Key::Net).unwrap();
         let after = to_vec(&env, &w);
         env.storage().instance().set(&Key::Net, &Net { w: after.clone(), bias: w.bias, steps: n.steps + learned as u32 });
@@ -570,6 +615,48 @@ impl Pool {
         Settled { id: t.id, trader: t.trader.clone(), n: t.n, pool_pnl, label, learned, bias: w.bias, w_before: before, w_after: after }
             .publish(&env);
         Settlement { id: t.id, trader: t.trader, n: t.n, pool_pnl, label, learned, bias: w.bias }
+    }
+
+    /// Run the network on inputs of your choice, with the pool's current learned weights.
+    /// Free when simulated; sent as a transaction, it is recorded on-chain as an `infer` event.
+    /// Changes no state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_model(
+        env: Env,
+        caller: Address,
+        size_bps: u32,
+        dev_bps: u32,
+        vol_bps: u32,
+        edge_bps: u32,
+        trader_trades: u32,
+        trader_toxic: u32,
+        away: bool,
+    ) -> Inference {
+        let x = encode(&Inputs { size_bps, dev_bps, vol_bps, edge_bps, trader_trades, trader_toxic, away });
+        Self::infer(env, caller, x)
+    }
+
+    /// Run the network on raw input bits.
+    pub fn infer(env: Env, caller: Address, x: u64) -> Inference {
+        let x = x & ((1u64 << N_IN) - 1);
+        let (h1, h2) = forward(x);
+        let score = load_net(&env).score(h2);
+        let fee = fee_bps(score);
+        let n: Net = env.storage().instance().get(&Key::Net).unwrap();
+        Inferred { caller, x, h1, h2, score, fee_bps: fee }.publish(&env);
+        Inference { x, h1, h2, score, fee_bps: fee, steps: n.steps }
+    }
+
+    /// The network's shape and the hash of the trained layers compiled into this contract.
+    pub fn model(env: Env) -> ModelInfo {
+        let n: Net = env.storage().instance().get(&Key::Net).unwrap();
+        ModelInfo {
+            n_in: N_IN,
+            h1: H1 as u32,
+            h2: H2 as u32,
+            frozen_sha256: soroban_sdk::String::from_str(&env, FROZEN_SHA256),
+            steps: n.steps,
+        }
     }
 
     pub fn net(env: Env) -> Net {
