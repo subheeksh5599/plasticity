@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/kit/ui-patterns/page-header";
 import { Widget, WidgetHeader, WidgetValue } from "@/kit/widgets/widget";
 import { FeeBars } from "@/components/fee-bars";
-import { HiddenLayer } from "@/components/hidden-layer";
+import { NetworkDiagram } from "@/components/network-diagram";
 import { TradesTable } from "@/components/trades-table";
 import { fmt, price } from "@/lib/chain";
 import { deployment, roleOf } from "@/lib/deployment";
@@ -82,7 +82,15 @@ export function Overview() {
         <Widget>
           <WidgetHeader title="Last trade, inside the network" action={<a className="text-sm text-muted-foreground hover:text-foreground" href={href("network")}>Network</a>} />
           <div className="flex flex-col gap-3 px-5">
-            <HiddenLayer h={trades[0]?.hidden ?? null} w={net?.w} />
+            <NetworkDiagram
+              x={trades[0] ? trades[0].x : null}
+              h1={trades[0] ? trades[0].hidden : null}
+              h2={trades[0] ? trades[0].h2 : null}
+              w={net?.w}
+              bias={net?.bias}
+              score={trades[0]?.score ?? null}
+              fee={trades[0]?.fee_bps ?? null}
+            />
             <p className="text-sm text-muted-foreground">
               {trades[0] ? `Trade #${trades[0].id} lit these units and scored ${trades[0].score}, so it paid ${trades[0].fee_bps} bps.` : "Lights up with the next trade."}
             </p>
