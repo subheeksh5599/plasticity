@@ -82,3 +82,37 @@ trade page makes a throwaway testnet key in the visitor's browser, funds it from
 adds the PUSD trustline, and signs real swaps and settles with it.
 
 Live at [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app).
+
+## Passkey wallets and the relay
+
+The console's passkey wallets use Smart Account Kit with the OpenZeppelin smart-account build
+`c514d35e…` and its WebAuthn verifier, both already on testnet. A smart wallet can't pay its own
+fees, so `relay/` pays them. It accepts the kit's `{ func, auth }`, sponsors only smart-wallet
+creation, calls into the pool and token transfers from smart wallets, and simulates in enforcing
+mode before paying, so a bad passkey signature costs nothing. `POST /faucet` sends a new smart
+wallet test XLM and PUSD once.
+
+```
+cd relay && npm ci && npm run typecheck
+scripts/relay-to-vps.sh     # builds, ships to the server under pm2, HTTPS through Caddy
+```
+
+The relay's account is a testnet key (`plas-relay`, funded from friendbot); the PUSD issuer key
+lets the faucet mint. Both stay on the server in a 0600 file.
+
+## Retrain the network
+
+Read-only mainnet data; nothing is deployed or spent on mainnet.
+
+```
+python3 training/mainnet/fetch.py --days 14              # Horizon effects of the XLM/USDC pool + Binance 1-minute prices
+python3 training/mainnet/fetch_parallel.py --workers 8   # the rest of the window in parallel ledger ranges
+python3 training/mainnet/featurize.py                    # each trade's inputs and label, exactly as the contract computes them
+cd agents && node --experimental-strip-types src/export.ts ../evidence/pool-7 > ../training/pool-7.json; cd ..
+python3 training/testnet_rows.py                         # testnet trades, re-encoded with replayed trader records
+python3 training/train.py                                # validation picks settings; held-out tests scored once
+python3 experiments/gen_weights.py                       # compiles the trained layers into contracts/net
+cargo test --workspace                                   # the crate must match the spec bit for bit
+```
+
+Frozen layers mean a retrain ships as a new pool: there is no upgrade path.
