@@ -5,6 +5,7 @@
   "description": "Trading agents and the settle keeper for the Plasticity pool on Stellar testnet",
   "scripts": {
     "agents": "node --env-file=.env --experimental-strip-types src/run.ts",
+    "ai": "node --env-file=.env --experimental-strip-types src/ai.ts",
     "report": "node --experimental-strip-types src/report.ts",
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json",
