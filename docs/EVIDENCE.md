@@ -16,7 +16,7 @@ their numbers are reported below as results.
 | Training | Settings picked on validation; held-out mainnet (last 4 days) and testnet (newest 90 trades) scored once; results below | `training/train.py`, `experiments/weights.json` |
 | Site and console | [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app); the console runs the model on the contract and reads the pool from the chain in the browser | `site/`, `dashboard/` |
 | Oracle | Reflector testnet, external prices, USD base, XLM, 5-minute updates: [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) | live `lastprice` reads |
-| Agents | 3 noise traders, 1 arbitrage agent, 1 keeper, trading pool 8 from a server under pm2 | `scripts/agents-to-vps.sh` |
+| Agents | 3 noise traders, 1 arbitrage agent, 1 keeper and the AI trader, trading pool 8 from a server under pm2 | `scripts/agents-to-vps.sh`, `scripts/ai-to-vps.sh` |
 | Audit | Every layer, score, fee, learning step and the final weights of pools 4–7 match an independent replay of their events, and each contract's `model()` hash matches its weights file | `evidence/pool-7/audit.txt`, `npm run audit` |
 | Refusals | Every reachable refusal confirmed on the live contract | `npm run verify` |
 | Tests | 6 network + 14 pool (Rust), 4 agent + 1 console (TypeScript), CI green | `cargo test --workspace`, `npm test` in `agents/` and `dashboard/` |
