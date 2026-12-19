@@ -3,8 +3,8 @@
 //! The model (`plasticity-chat-model`) is compiled into this contract: there is no server and
 //! no API key. `next_token` runs one forward pass and returns one token, so the console calls it
 //! by simulation, free, once per word, and shows the raw call and result for each one, the way
-//! an earlier project's demo demo calls its the earlier chatbot contract with `eth_call`. `reply` writes a whole
-//! answer in one call, for agents and other contracts.
+//! an earlier project's demo demo calls its the earlier chatbot contract with `eth_call`. `reply` writes up to 32
+//! tokens of an answer per call, for agents and other contracts.
 //!
 //! The model can answer "[price]", "[oracle]", "[trades]" or "[steps]". `live` reads those values
 //! from the pool, so a question about the price is answered from the chain as it is now.
@@ -82,6 +82,10 @@ pub struct PoolNet {
     pub steps: u32,
 }
 
+/// Tokens one `reply` call writes at most. Measured in CI as Wasm: a 26-token prompt plus 32 new
+/// tokens stays well under 400M instructions.
+pub const MAX_REPLY: usize = 32;
+
 #[contracttype]
 enum Key {
     Pool,
@@ -118,12 +122,13 @@ impl Chat {
         Ok(Step { token, logit })
     }
 
-    /// A whole answer in one call.
+    /// Up to `max_new` tokens of the answer in one call, at most MAX_REPLY so the call stays inside
+    /// the network's instruction limit. Reason 2 means "call again with the longer history".
     pub fn reply(env: Env, history: Vec<u32>, max_new: u32) -> Result<Reply, Error> {
         let mut buf = [0u32; m::CTX];
         let n = self::history(&history, &mut buf)?;
         let mut out = [0u32; m::CTX];
-        let (k, reason) = m::reply(&buf[..n], max_new as usize, &mut out)?;
+        let (k, reason) = m::reply(&buf[..n], (max_new as usize).min(MAX_REPLY), &mut out)?;
         let mut tokens = Vec::new(&env);
         for t in &out[..k] {
             tokens.push_back(*t);

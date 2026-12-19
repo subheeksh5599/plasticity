@@ -56,8 +56,13 @@ export function Ask() {
       let n = 0;
       if (CHAT && oneCall) {
         // the whole answer from one reply() call, then every token re-checked in the browser
-        const r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s(ids), u32(CTX));
+        // reply() writes up to 32 tokens a call; reason 2 means "call again with the longer history"
+        let r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s(ids), u32(CTX));
         const toks = r.result.tokens.map(Number);
+        for (let calls = 1; Number(r.result.reason) === 2 && calls < 4; calls++) {
+          r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s([...ids, ...toks]), u32(CTX));
+          toks.push(...r.result.tokens.map(Number));
+        }
         for (const token of toks) {
           const local = model.next(ids);
           const e: StepEv = { step: n, token, logit: local.logit, text: tokenText(token), historyLen: ids.length, ledger: r.ledger, cpu: r.cpu, raw: r.rawXdr, agrees: token === local.token, args: [...ids] };
@@ -154,7 +159,7 @@ export function Ask() {
             {CHAT && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={oneCall} onChange={(e) => setOneCall(e.target.checked)} disabled={busy} className="size-3.5 accent-[var(--primary)]" />
-                Whole answer in one reply() call (faster; your browser still re-checks every token)
+                Whole answer from reply(), up to 32 words a call (faster; your browser still re-checks every word)
               </label>
             )}
             {qTokens > MAX_Q && <p className="text-xs text-muted-foreground">Only the first {MAX_Q} tokens of a question are read.</p>}
@@ -196,7 +201,7 @@ export function Ask() {
           <li><span className="font-medium text-foreground">A real transformer in a contract.</span> Two layers, two attention heads, 48 dimensions, a context of 80 tokens. About 71,000 int8 weights compiled into the Wasm, integer maths only: a right shift stands in for layer norm and a 32-entry table for softmax.</li>
           <li><span className="font-medium text-foreground">It reads the pool.</span> When an answer needs the price, the trade count or the learning steps, the model writes a placeholder token and the chat contract’s <span className="num">live()</span> reads the value from the pool.</li>
           <li><span className="font-medium text-foreground">Small on purpose.</span> It was trained on 37 topics about Plasticity and answers those. Ask it anything else and it says so. It is not a general chatbot.</li>
-          <li><span className="font-medium text-foreground">Modelled on an earlier project’s demo demo</span>, which runs an INT8 transformer in a Hedera contract one token per call. This one runs on Soroban and can also write a whole answer in one call with <span className="num">reply()</span>.</li>
+          <li><span className="font-medium text-foreground">Modelled on an earlier project’s demo demo</span>, which runs an INT8 transformer in a Hedera contract one token per call. This one runs on Soroban, reads the pool, and can also write up to 32 words of an answer in one <span className="num">reply()</span> call.</li>
         </ul>
       </Widget>
     </div>
