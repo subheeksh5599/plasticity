@@ -123,12 +123,15 @@ What the mainnet data did change: it showed that the trader's record saturated (
 - [Limitations](#limitations)
 - [Project layout](#project-layout)
 - [Tests](#tests)
+- [Run it locally](#run-it-locally)
 - [Documentation](#documentation)
 - [License](#license)
 
 ## Verify it yourself
 
-Both commands read the live pool and need no keys. Output pasted as printed, read at ledger 6327273.
+Both commands read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
+The output below was recorded at ledger 6327273 against pool 7 (`CA54TEP6…`), just before pool 8
+was deployed at ledger 6328121; run the same commands to check pool 8.
 
 ```
 $ cd agents && npm ci && npm run verify
@@ -336,6 +339,7 @@ site/                  the hosted site: landing at /, console build at /dashboar
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
+SUBMISSION.md          hackathon submission text
 ```
 
 ## Tests
@@ -351,13 +355,35 @@ docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four suites, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.
 
+## Run it locally
+
+Requirements: Rust with the `wasm32v1-none` target, the Stellar CLI, Node 22, Python 3.
+Full steps are in [docs/BUILD.md](docs/BUILD.md).
+
+```bash
+git clone https://github.com/subheeksh5599/plasticity && cd plasticity
+
+cargo test --workspace                       # network crate + pool contract (20 tests)
+stellar contract build --package plasticity-pool
+
+cd agents && npm ci && npm test              # the audit's network vs the spec
+npm run verify && npm run audit              # read the live pool, no keys needed
+cd ../dashboard && npm ci && npm run dev     # the console on http://localhost:5174
+
+scripts/deploy-testnet.sh                    # prints the plan; --yes deploys a new pool on testnet
+```
+
+Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper, AI trader) and
+[`relay/.env.example`](relay/.env.example) (fee-sponsor relay). Both are testnet-only.
+
 ## Documentation
 
 | File | What it holds |
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
-| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, the six deployments, costs |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, all eight deployments, costs |
+| [SUBMISSION.md](SUBMISSION.md) | Copy-ready hackathon submission text and a five-minute judge's path |
 | [docs/PITCH.md](docs/PITCH.md) | The pitch and the demo |
 | [experiments/README.md](experiments/README.md) | The spec and how the copies are tested against it |
 
