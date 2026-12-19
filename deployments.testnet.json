@@ -32,5 +32,11 @@
     "price": "12104603689976"
   },
   "wasmSha256": "febc95663f91dc8a8e2b448ae6d9c4abf51b198e5826277e87959a93516a0f75",
-  "wasmBytes": 30105
+  "wasmBytes": 30105,
+  "chat": {
+    "contract": "CAOFM4VSHBANF6XUQHHSY5FSSXDDGY3WH6ZZ7D3QKHGFXCVQVE72K3WH",
+    "wasmSha256": "8a6866a40437a5ef88282b8269e707fb34b71bb833a99abca9b6214567446519",
+    "weightsSha256": "b34482ec4c66fea4cb11fde83a46980432346bdc35ded97b135f1c635beb4292",
+    "deployedLedger": 6331777
+  }
 }
