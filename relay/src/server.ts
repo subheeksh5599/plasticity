@@ -11,6 +11,10 @@
 //   - SAC transfers of XLM/PUSD from a smart wallet (the kit's transfer helper)
 // POST /faucet { address } sends a new smart wallet test XLM and PUSD, once per wallet.
 //
+// Guards (src/guard.ts): per-IP and daily caps on both routes, one faucet drip per wallet per day,
+// browser requests only from ALLOWED_ORIGINS, RELAY_PAUSED=1 to switch both routes off, and one
+// sponsor transaction at a time. Caps: RELAY_DAILY_CAP (default 2000), RELAY_FAUCET_DAILY_CAP (200).
+//
 //   node --env-file=.env dist/relay.mjs
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
@@ -25,6 +29,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import deployment from "../../deployments.testnet.json" with { type: "json" };
+import { checkLimits, createMemoryStore, createTxLock, originAllowed, paused, rulesFor, type Route } from "./guard.ts";
 
 const PASSPHRASE = Networks.TESTNET;
 const server = new rpc.Server(process.env.RPC_URL ?? "https://soroban-testnet.stellar.org");
@@ -41,17 +46,24 @@ const FAUCET_XLM = 200n * 10_000_000n;
 const FAUCET_PUSD = 2_000n * 10_000_000n;
 
 const fauceted = new Set<string>();
-const hits = new Map<string, number[]>();
-const limited = (ip: string, perMinute: number) => {
-  const now = Date.now();
-  const h = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  h.push(now);
-  hits.set(ip, h);
-  return h.length > perMinute;
-};
+const limits = createMemoryStore();
+// Every transaction is signed by the one sponsor account: build and send them one at a time,
+// or two requests read the same sequence number and one fails on chain.
+const withTxLock = createTxLock();
 
 class Refused extends Error {
-  constructor(public code: string, message: string) { super(message); }
+  constructor(public code: string, message: string, public retryAfterSec?: number) { super(message); }
+}
+
+const STATUS: Record<string, number> = { INTERNAL: 500, FORBIDDEN: 403, RATE_LIMITED: 429, PAUSED: 503 };
+
+async function guard(route: Route, ip: string, address?: string) {
+  const v = await checkLimits(limits, rulesFor(route, ip, address));
+  if (!v.limited) return;
+  const msg = v.rule.scope === "global"
+    ? "the relay has reached today's limit, try again tomorrow"
+    : "too many requests from this wallet or network, try again later";
+  throw new Refused("RATE_LIMITED", msg, v.retryAfterSec);
 }
 
 /** What the relay is willing to pay for. Throws Refused otherwise. */
@@ -75,7 +87,11 @@ export function checkFunc(func: xdr.HostFunction): string {
   throw new Refused("UNAUTHORIZED", `${kind} is not sponsored`);
 }
 
-async function submit(ops: xdr.Operation[], signers: Keypair[] = []) {
+function submit(ops: xdr.Operation[], signers: Keypair[] = []) {
+  return withTxLock(() => submitNow(ops, signers));
+}
+
+async function submitNow(ops: xdr.Operation[], signers: Keypair[]) {
   const src = await server.getAccount(sponsor.publicKey());
   let b = new TransactionBuilder(src, { fee: BASE_FEE, networkPassphrase: PASSPHRASE }).setTimeout(60);
   for (const op of ops) b = b.addOperation(op);
@@ -149,8 +165,8 @@ async function faucet(address: string) {
   }
 }
 
-function send(res: ServerResponse, origin: string | undefined, status: number, body: unknown) {
-  const h: Record<string, string> = { "content-type": "application/json" };
+function send(res: ServerResponse, origin: string | undefined, status: number, body: unknown, extra: Record<string, string> = {}) {
+  const h: Record<string, string> = { "content-type": "application/json", ...extra };
   if (origin && ORIGINS.includes(origin)) {
     h["access-control-allow-origin"] = origin;
     h["access-control-allow-headers"] = "content-type, x-client-name, x-client-version";
@@ -177,14 +193,25 @@ createServer(async (req, res) => {
   }
   if (req.method !== "POST") return send(res, origin, 405, { success: false, error: "POST only" });
   try {
-    if (limited(ip, req.url === "/faucet" ? 3 : 20)) throw new Refused("RATE_LIMITED", "too many requests, wait a minute");
-    const body = JSON.parse((await readBody(req)) || "{}");
-    const data = req.url === "/faucet" ? await faucet(String(body.address ?? "")) : await relay(body);
+    if (paused()) throw new Refused("PAUSED", "the relay is paused right now; read-only pages still work");
+    if (!originAllowed(origin, ORIGINS)) throw new Refused("FORBIDDEN", "this origin may not use the relay");
+    const route: Route = req.url === "/faucet" ? "faucet" : "relay";
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch (e) {
+      throw e instanceof Refused ? e : new Refused("INVALID_PARAMS", "body is not JSON");
+    }
+    const address = route === "faucet" ? String(body.address ?? "") : undefined;
+    await guard(route, ip, address);
+    const data = route === "faucet" ? await faucet(address!) : await relay(body as { func?: string; auth?: string[] });
     send(res, origin, 200, { success: true, data });
   } catch (e) {
     const code = e instanceof Refused ? e.code : "INTERNAL";
     const message = e instanceof Error ? e.message : String(e);
+    const retryAfterSec = e instanceof Refused ? e.retryAfterSec : undefined;
     console.warn(new Date().toISOString(), req.url, code, message);
-    send(res, origin, code === "INTERNAL" ? 500 : 400, { success: false, code, error: message, message });
+    send(res, origin, STATUS[code] ?? 400, { success: false, code, error: message, message, retryAfterSec },
+      retryAfterSec ? { "retry-after": String(retryAfterSec) } : {});
   }
 }).listen(PORT, "127.0.0.1", () => console.log(`relay on 127.0.0.1:${PORT}, sponsor ${sponsor.publicKey()}`));
