@@ -24,3 +24,9 @@ site/.vercel/
 site/.env*
 .vercel/
 agents/dist/
+
+# mainnet raw Horizon pages: recreate with training/mainnet/fetch*.py
+training/mainnet/raw/effects*.jsonl
+training/mainnet/raw/*.cursor
+training/mainnet/raw/*.done
+training/mainnet/raw/part0_stop_at
