@@ -1,34 +1,45 @@
-// Exports the pool's trades as (hidden units, label, fee, role) from chain events, for offline replay.
-//   node --experimental-strip-types src/export.ts > ../research-data/trades.json
-import { deployment } from "./chain.ts";
-import { poolEvents } from "./events.ts";
-
-const roleOf = new Map(Object.entries(deployment.agents).map(([n, a]) => [a, n.startsWith("noise") ? "noise" : n]));
-const { swaps, settles } = await poolEvents();
-const label = new Map(settles.map((s) => [`${s.trader}:${s.n}`, s]));
-const hidden = new Map<string, string>();
-// swap events carry the hidden units
+// Exports a pool's trades from its chain events: the 61 input bits the contract saw, the hidden
+// units, the fee, who traded, and the settle label. Training data for the network.
+//
+//   node --experimental-strip-types src/export.ts                      the deployed pool
+//   node --experimental-strip-types src/export.ts ../evidence/pool-5   an archived pool
 import { scValToNative } from "@stellar/stellar-sdk";
-import { server, withRetry } from "./chain.ts";
-const filters = [{ type: "contract" as const, contractIds: [deployment.pool] }];
+import { readFileSync } from "node:fs";
+import { deployment as live, server, withRetry } from "./chain.ts";
+
+const dir = process.argv[2];
+const dep = dir ? JSON.parse(readFileSync(`${dir}/deployment.json`, "utf8")) : live;
+const roleOf = new Map(Object.entries(dep.agents as Record<string, string>).map(([n, a]) => [a, n.startsWith("noise") ? "noise" : n]));
+
+const health = await withRetry(() => server.getHealth());
+const filters = [{ type: "contract" as const, contractIds: [dep.pool] }];
+const swaps = new Map<string, Record<string, unknown>>();
+const settles = new Map<string, Record<string, unknown>>();
 let cursor: string | undefined;
 for (;;) {
-  const page = await withRetry(() => server.getEvents(cursor ? { cursor, filters, limit: 200 } : { startLedger: deployment.deployedLedger, filters, limit: 200 }));
+  const page = await withRetry(() =>
+    server.getEvents(cursor ? { cursor, filters, limit: 200 } : { startLedger: Math.max(dep.deployedLedger, health.oldestLedger), filters, limit: 200 }),
+  );
   for (const e of page.events) {
     const t = e.topic.map((x) => scValToNative(x));
-    if (t[0] !== "swap") continue;
     const v = scValToNative(e.value) as Record<string, unknown>;
-    hidden.set(`${t[2]}:${v.n}`, String(v.hidden));
+    const key = `${t[2]}:${v.n}`;
+    if (t[0] === "swap") swaps.set(key, { id: Number(t[1]), trader: String(t[2]), ledger: e.ledger, tx: e.txHash, ...v });
+    if (t[0] === "settle") settles.set(key, v);
   }
   if (page.events.length < 200) break;
   cursor = page.cursor;
 }
-const rows = swaps.map((s) => {
-  const k = `${s.trader}:${s.n}`;
-  const st = label.get(k);
+
+const rows = [...swaps.entries()].map(([k, s]) => {
+  const st = settles.get(k);
   return {
-    id: s.id, role: roleOf.get(s.trader) ?? "visitor", a_in: s.a_in, amount_in: String(s.amount_in), amount_out: String(s.amount_out),
-    fee_bps: s.fee_bps, hidden: hidden.get(k), label: st?.label ?? null, pool_pnl: st ? String(st.pool_pnl) : null,
+    pool: dep.pool, id: s.id, ledger: s.ledger, tx: s.tx,
+    role: roleOf.get(String(s.trader)) ?? "visitor",
+    a_in: Boolean(s.a_in), amount_in: String(s.amount_in), amount_out: String(s.amount_out),
+    fee_bps: Number(s.fee_bps), score: Number(s.score),
+    x: s.x === undefined ? null : String(s.x), hidden: String(s.hidden),
+    label: st ? Number(st.label) : null, pool_pnl: st ? String(st.pool_pnl) : null,
   };
 });
 console.log(JSON.stringify(rows));
