@@ -1,0 +1,3 @@
+replayed 321 swaps and 300 settles (65 learning steps) from CAPZY5ZZEVDQ7HP6VXHKJ7IEOSR3FI36RAQFKF7F2V4GJQXKZXW3RKZ2; hidden layer recomputed from the input bits on 321 swaps
+final bias -287, weights range -23..27; contract net(): bias -287, 65 steps
+every score, fee, learning step and the final weights match the independent replay
