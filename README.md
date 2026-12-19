@@ -51,7 +51,7 @@ ANYONE CAN REPLAY EVERY STEP        ≠  TRUST THE WEIGHTS
 
 ## Results
 
-Pool 5, the first run with the final network: 207 swaps and 178 settles, about 45 minutes,
+Pool 5, run with the earlier single-hidden-layer network (pool 7 is too young to report): 207 swaps and 178 settles, about 45 minutes,
 three noise traders and one arbitrage agent working against Reflector's price. Read from the
 pool's own events ([`evidence/pool-5/results.json`](evidence/pool-5/results.json)).
 
