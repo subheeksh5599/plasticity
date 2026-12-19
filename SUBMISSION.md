@@ -32,14 +32,22 @@ Plasticity: a Stellar pool whose fee is set by a neural network that learns on-c
 | Live site and console | https://plasticity-alpha.vercel.app (console at `/dashboard/`) |
 | Source | https://github.com/subheeksh5599/plasticity |
 | Pool contract (testnet, pool 8) | [`CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF`](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF) |
+| Try it in two minutes | https://plasticity-alpha.vercel.app/dashboard/#/trade: passkey wallet, swap, watch it settle |
 | Passkey wallet swap | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
 | Demo video | *(add the link here)* |
 
 ## Description
 
-On Stellar's biggest XLM/USDC pool, traders took 24 bps of every dollar traded from liquidity
-providers over two weeks in December 2026, measured against the price five minutes later:
-$1,997 on $833,038 of volume. A flat fee charges that flow the same as everyone else.
+When you put money into a trading pool, you earn a fee from everyone who trades against it. But
+some traders know the price is about to move, mostly arbitrage bots, and trade against you just
+before it does. On Stellar's biggest XLM/USDC pool those trades took $1,997 from liquidity
+providers in two weeks of December 2026 (24 bps of $833,038 traded, measured against the price
+five minutes later). A flat fee charges them the same as everyone else.
+
+On our live testnet pool (pool 8, 1,833 trades), trades that turned out toxic paid 79 bps on
+average against 33 bps for benign ones, and the higher fees charged back 58% of what toxic trades
+took from the pool, while ordinary traders mostly kept paying the base 30 bps. On real mainnet
+trades the network does not beat a guess yet, and the README says so.
 
 Plasticity is a constant-product pool on Soroban whose fee is set per trade by an integer neural
 network inside the contract (64 inputs, hidden layers of 64 and 32 units, one output). The

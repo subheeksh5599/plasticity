@@ -1,0 +1,67 @@
+# Results
+
+Detailed results behind the README: the archived pool 7 run, the 14-day mainnet study, and what each testnet pool taught the next.
+
+
+## On testnet: pool 7, the trained two-layer network
+
+331 swaps and 304 settles from three noise traders, one arbitrage agent working against
+Reflector's price, and visitors. Read from the pool's own events
+([`evidence/pool-7/results.json`](../evidence/pool-7/results.json), audit
+[`evidence/pool-7/audit.txt`](../evidence/pool-7/audit.txt)).
+
+| | Average fee |
+|---|---|
+| Trades that settled toxic | **107 bps** |
+| Trades that settled benign | **44 bps** |
+| Arbitrage agent | 113 bps |
+| Noise traders | 47 bps |
+
+- The contract's label matched who was trading: 82 of 87 settled arbitrage trades were toxic, against 30 of 213 noise trades.
+- The fees above the 30 bps base won back **125%** of what toxic trades took from the pool. Pool 2, with the first settings, won back 2%.
+
+## Real mainnet flow
+
+We took 14 days of trades from Stellar mainnet's XLM/USDC constant-product pool (30 bps fee,
+the same design as ours) and computed, for each one, exactly what our contract would have seen
+and how it would have labelled it ([`training/mainnet/featurize.py`](../training/mainnet/featurize.py)):
+the pool's reserves before the trade, a Reflector-style 5-minute price, and the result at the
+price five minutes later.
+
+| | |
+|---|---|
+| Trades of $1 or more | 18,277 from 345 accounts, $833k of volume in the 13.5 days with prices |
+| What traders took from liquidity providers before fees | **24 bps** of volume ($1,997) |
+| The pool's flat 30 bps fee | covered it, leaving providers +6 bps |
+| Held-out test, last 4 days (4,394 trades) | network **58.2%**, majority guess 57.9% |
+| Average fee it would charge toxic / benign trades | 38 / 36 bps |
+
+The network does not separate real toxic trades from benign ones yet. Three reasons we can see:
+
+1. **The loss is spread thin.** Over 14 days it came from most traders a little at a time, not from a few the network can recognise. The pool's two largest traders were profitable for it.
+2. **The contract sees an old price.** Reflector's feed updates every five minutes; real arbitrage trades against the live exchange price. With a fresh one-minute price the same network reaches 61% against 57%, still without separating fees.
+3. **On testnet, informed flow is easy to recognise.** Our arbitrage agent trades whenever the pool drifts from the oracle. That's why the testnet numbers are strong and why they don't transfer.
+
+What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
+75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
+
+
+## What testnet taught it
+
+Eight deployments. Each run exposed something the tests had not, and the next pool fixed it.
+Every run is archived in [`evidence/`](../evidence/) with its trades and agent log.
+
+| Pool | What the live run showed | What changed |
+|---|---|---|
+| 1 | 10 swaps failed on chain: two agents in one ledger both wrote `Trade(next_id)` | Trades keyed per trader |
+| 2 | Labels were right (26 of 27 arbitrage trades toxic, 7 of 51 noise), learning too slow | Larger step, chosen from a replay of these trades |
+| 3 | Noise traders paid more than arbitrage. The arb agent quotes first and skips high fees, so only misjudged arb trades executed | New input: the trader's edge against the oracle |
+| 4 | Toxic trades paid more than benign (69 vs 52 bps), arb skipped 30 trades, but fees swung: one settle moved every score by up to 1,024 | Step 1, chosen in a local model of this market on held-out seeds |
+| 5 | Toxic trades paid 80 bps against 37 for benign in the later half; the arb agent skipped 40 trades. Each swap paid 0.128 XLM, mostly rent for a stored trade kept 30 days | Stored trades keep the network's minimum lifetime instead |
+| 6 | Toxic trades paid 73 bps against 32 for benign in the later half; extra fees won back 29% of toxic losses; swap fee 0.032 XLM. But the network starts from zero, so it priced nothing for its first ~100 settles, and it had no way to be queried directly | Two hidden layers trained on pools 5–6's labelled trades, compiled in; `run_model` |
+| 7 | Toxic trades paid 107 bps against 44 for benign; extra fees won back 125% of toxic losses. Tested on 14 days of real mainnet flow, it had no edge, and the trader's record saturated | The trader's toxic rate replaces the count (64 inputs); retrained on 18,277 mainnet trades plus testnet |
+| 8 | Running, open to anyone in the console, passkey wallets | — |
+
+Across pools 2–7 the contract's own label matched the agents' roles: 297 of 334 settled
+arbitrage trades were toxic, against 93 of 654 noise trades.
+

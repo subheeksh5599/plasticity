@@ -2,9 +2,9 @@
 
 # PLASTICITY
 
-### A liquidity pool on Stellar with a neural network inside it. The network sets every swap's fee, and it learns on-chain from how each trade turned out.
+### A trading pool on Stellar that charges more to the traders who take money from it. A neural network inside the contract sets each fee, and learns from every trade.
 
-[![Tests](https://img.shields.io/badge/tests-38%20passing-16a34a)](#tests)
+[![Tests](https://img.shields.io/badge/tests-57%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
@@ -16,31 +16,81 @@
 
 </div>
 
-On Stellar's biggest XLM/USDC pool, traders took **24 bps of every dollar traded** from its
-liquidity providers over the last two weeks, measured against the price five minutes later:
-$1,997 on $833,038 of volume ([how we measured](#real-mainnet-flow)). A flat fee charges that
-flow the same as everyone else.
+**The problem.** When you put money into a trading pool, you earn a fee from everyone who trades
+against it. But some traders know the price is about to move (arbitrage bots, mostly) and they
+trade against you just before it does. On Stellar's biggest XLM/USDC pool, those trades took
+**$1,997 from its liquidity providers in two weeks**, 24 cents of every $100 traded
+([how we measured](docs/RESULTS.md#real-mainnet-flow)). The pool charges them the same flat 0.30% as everyone else.
 
-Plasticity is a constant-product pool whose fee is set per trade by an integer neural network
-inside the Soroban contract (64 inputs, two hidden layers of 64 and 32 units, one output). The
-network reads its inputs from the chain: trade size, distance from Reflector's price, recent
-movement, the trader's edge against the oracle, and the trader's record. Its score sets that
-trade's fee. Five minutes later anyone can settle the trade: the contract prices it at the
-oracle, labels it toxic if the trader won at the pool's expense, and the output layer learns
-from that label in the same transaction. Anyone can also run the network on inputs of their own.
-The hidden layers were trained on 18,277 real mainnet trades and 776 testnet trades, every one
-labelled by the contract's own rule. Traders sign with a passkey; nobody holds an admin key.
+**What Plasticity does.** It is a trading pool on Stellar where a small neural network, running
+inside the smart contract, sets the fee for each trade: ordinary trades pay the normal 0.30%,
+trades that look informed pay more. Five minutes after each trade the contract checks the price
+again, decides whether that trader took money from the pool, and the network learns from the
+answer, in the same transaction. No server decides the fee, and nobody holds an admin key.
 
-```
-THE NETWORK RUNS IN THE POOL        ≠  A MODEL BEHIND AN API
-THE CONTRACT WRITES THE LABELS      ≠  A TEAM LABELLING DATA
-EVERY INPUT IS READ ON-CHAIN        ≠  NUMBERS A CALLER TYPES IN
-ANYONE CAN REPLAY EVERY STEP        ≠  TRUST THE WEIGHTS
-```
+**Who it is for.** People who provide liquidity to Stellar pools, and the teams building Stellar
+DEXs (Soroswap, Aquarius, Phoenix) who could use a learned fee instead of a flat one.
 
-> **Where it stands.** On our testnet market the network prices informed flow: toxic trades paid
-> 107 bps against 44 for benign ones on pool 7. On real mainnet flow it **does not beat a guess
-> yet** (58.2% against 57.9% on four held-out days). [Why, and what that means.](#real-mainnet-flow)
+## Try it in two minutes
+
+Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Stellar testnet, nothing to install):
+
+1. **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)**: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network's quote is the fee you pay.
+2. **Watch it settle**: about five minutes later your trade is labelled on chain, toxic or benign, and the network learns from it. It shows on [Trades](https://plasticity-alpha.vercel.app/dashboard/#/trades) and [Network](https://plasticity-alpha.vercel.app/dashboard/#/network).
+3. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
+
+## What it did on the live pool
+
+Pool 8 has run since 19 Dec on testnet, with three ordinary traders, an arbitrage bot, an AI
+trader and visitors ([report](evidence/pool-8-live/report.txt), [audit](evidence/pool-8-live/audit.txt)):
+
+| | |
+|---|---|
+| Trades | 1,833, of which 1,812 settled by the contract |
+| Average fee on trades that turned out toxic / benign | **79 bps / 33 bps** (0.79% / 0.33%) |
+| What toxic trades took from the pool | 36.96 PUSD |
+| How much of that the higher fees charged back | **58%** (21.56 PUSD above the flat 0.30%) |
+| Ordinary traders' fee | 36 bps on average: they mostly still pay the base 30 |
+
+On real mainnet trades the network **does not beat a guess yet** (58.2% against 57.9% on four
+held-out days): on testnet our arbitrage bot is easy to spot, real flow is not.
+[Why, and what that means.](docs/RESULTS.md#real-mainnet-flow)
+
+## Stellar tools used
+
+| Tool | What it does here |
+|---|---|
+| **Soroban smart contracts** | The pool and its network ([`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs)): forward pass on every swap, a learning step on every settle. The chatbot's transformer ([`contracts/chat`](contracts/chat/src/lib.rs)) |
+| **Reflector** (ecosystem tool) | XLM/USD price for the network's inputs and for the settle label ([`contracts/pool/src/lib.rs`](contracts/pool/src/lib.rs)) |
+| **Passkey Kit / Smart Wallets** (ecosystem tool) | Smart Account Kit passkey wallets ([`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts)) with our fee-sponsor relay ([`relay/`](relay/src/server.ts)), which pays fees and cannot sign for anyone |
+| **Stellar Asset Contracts** | XLM and the test dollar PUSD trade as standard tokens |
+
+Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Reflector prices every trade and every label, and every visitor trade is signed by a passkey smart wallet.
+
+## Table of contents
+
+- [Try it in two minutes](#try-it-in-two-minutes)
+- [What it did on the live pool](#what-it-did-on-the-live-pool)
+- [Stellar tools used](#stellar-tools-used)
+- [Live status](#live-status)
+- [Build timeline](#build-timeline)
+- [Built for](#built-for)
+- [Verify it yourself](#verify-it-yourself)
+- [What Plasticity is NOT](#what-plasticity-is-not)
+- [How it works](#how-it-works)
+- [The network](#the-network)
+- [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
+- [Architecture](#architecture)
+- [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
+- [Who controls what](#who-controls-what)
+- [Attack → test](#attack--test)
+- [Cost](#cost)
+- [Limitations](#limitations)
+- [Project layout](#project-layout)
+- [Tests](#tests)
+- [Run it locally](#run-it-locally)
+- [Documentation](#documentation)
+- [License](#license)
 
 ## Live status
 
@@ -58,94 +108,31 @@ ANYONE CAN REPLAY EVERY STEP        ≠  TRUST THE WEIGHTS
 | Earlier live runs | Pools 1–7, 1,180 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
 | Independent audit | Pools 4–7 replayed from their events: every layer, score, fee, learning step and the final weights match; pool 8 checked live by `npm run audit` | [`evidence/pool-7/audit.txt`](evidence/pool-7/audit.txt) |
 | Refusals on the live contract | Each reachable error triggered and confirmed | `npm run verify` |
-| Tests | 25 passing, CI green | [Tests](#tests) |
+| Tests | 57 passing (Rust 30, agents 10, console 6, relay 11), CI green | [Tests](#tests) |
 
-## Results
+## Build timeline
 
-### On testnet: pool 7, the trained two-layer network
+Commits went in in batches, often several from one script run, so many share a timestamp; the
+work behind them is dated by the chain, which anyone can check:
 
-331 swaps and 304 settles from three noise traders, one arbitrage agent working against
-Reflector's price, and visitors. Read from the pool's own events
-([`evidence/pool-7/results.json`](evidence/pool-7/results.json), audit
-[`evidence/pool-7/audit.txt`](evidence/pool-7/audit.txt)).
-
-| | Average fee |
-|---|---|
-| Trades that settled toxic | **107 bps** |
-| Trades that settled benign | **44 bps** |
-| Arbitrage agent | 113 bps |
-| Noise traders | 47 bps |
-
-- The contract's label matched who was trading: 82 of 87 settled arbitrage trades were toxic, against 30 of 213 noise trades.
-- The fees above the 30 bps base won back **125%** of what toxic trades took from the pool. Pool 2, with the first settings, won back 2%.
-
-### Real mainnet flow
-
-We took 14 days of trades from Stellar mainnet's XLM/USDC constant-product pool (30 bps fee,
-the same design as ours) and computed, for each one, exactly what our contract would have seen
-and how it would have labelled it ([`training/mainnet/featurize.py`](training/mainnet/featurize.py)):
-the pool's reserves before the trade, a Reflector-style 5-minute price, and the result at the
-price five minutes later.
-
-| | |
-|---|---|
-| Trades of $1 or more | 18,277 from 345 accounts, $833k of volume in the 13.5 days with prices |
-| What traders took from liquidity providers before fees | **24 bps** of volume ($1,997) |
-| The pool's flat 30 bps fee | covered it, leaving providers +6 bps |
-| Held-out test, last 4 days (4,394 trades) | network **58.2%**, majority guess 57.9% |
-| Average fee it would charge toxic / benign trades | 38 / 36 bps |
-
-The network does not separate real toxic trades from benign ones yet. Three reasons we can see:
-
-1. **The loss is spread thin.** Over 14 days it came from most traders a little at a time, not from a few the network can recognise. The pool's two largest traders were profitable for it.
-2. **The contract sees an old price.** Reflector's feed updates every five minutes; real arbitrage trades against the live exchange price. With a fresh one-minute price the same network reaches 61% against 57%, still without separating fees.
-3. **On testnet, informed flow is easy to recognise.** Our arbitrage agent trades whenever the pool drifts from the oracle. That's why the testnet numbers are strong and why they don't transfer.
-
-What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
-75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
-
-## Table of contents
-
-- [Live status](#live-status)
-- [Results](#results)
-- [Real mainnet flow](#real-mainnet-flow)
-- [The 20-second pitch](#the-20-second-pitch)
-- [Stellar tools used](#stellar-tools-used)
-- [Verify it yourself](#verify-it-yourself)
-- [What Plasticity is NOT](#what-plasticity-is-not)
-- [How it works](#how-it-works)
-- [The network](#the-network)
-- [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
-- [Architecture](#architecture)
-- [What testnet taught it](#what-testnet-taught-it)
-- [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
-- [Who controls what](#who-controls-what)
-- [Attack → test](#attack--test)
-- [Cost](#cost)
-- [Limitations](#limitations)
-- [Project layout](#project-layout)
-- [Tests](#tests)
-- [Run it locally](#run-it-locally)
-- [Documentation](#documentation)
-- [License](#license)
-
-## Stellar tools used
-
-| Tool | Where | What it does here |
+| When (UTC) | What | Proof |
 |---|---|---|
-| Soroban smart contracts | [`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs), [`contracts/chat`](contracts/chat/src/lib.rs) | The pool and the network: forward pass on every swap, learning step on every settle. The chatbot: a transformer that answers from inside a contract and reads the pool |
-| Reflector | `oracle_price` in [`contracts/pool/src/lib.rs`](contracts/pool/src/lib.rs) | XLM/USD price for the network's inputs and for the settle label |
-| Smart Wallets / passkeys (Smart Account Kit, OpenZeppelin smart accounts) | [`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts), [`relay/`](relay/src/server.ts) | Traders create a wallet with a fingerprint; the relay pays the fees and can't sign for them |
-| Stellar Asset Contracts | `deployments.testnet.json` | XLM and the test dollar PUSD trade as standard tokens |
+| 16 Dec | Repo started. The first idea was a learning network guarding agent payments; it became a pool fee the same evening | first commits |
+| 18 Dec 14:40 | Pool 1 live on testnet, agents trading | [ledger 6316234](https://stellar.expert/explorer/testnet/ledger/6316234), [`evidence/pool-1/`](evidence/pool-1/) |
+| 18 Dec 14:56 – 16:45 | Pools 2–6: each run showed a flaw, the next pool fixed it ([what testnet taught it](docs/RESULTS.md#what-testnet-taught-it)) | ledgers 6316427 – 6317734, [`evidence/`](evidence/) |
+| 19 Dec 05:51 | Pool 7: the trained two-layer network | [ledger 6327161](https://stellar.expert/explorer/testnet/ledger/6327161) |
+| 19 Dec 07:11 | Pool 8 (live): retrained on 18,277 mainnet trades, the trader's toxic rate as an input | [ledger 6328121](https://stellar.expert/explorer/testnet/ledger/6328121) |
+| 19 Dec | Passkey wallets and relay, the AI trader, the chat contract (12:15) | [`deployments.testnet.json`](deployments.testnet.json) |
 
-Built for the [Build Your Bridge](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
+## Built for
+
+The [Build Your Bridge](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
 hackathon, DeFi & Savings track. Submission text: [SUBMISSION.md](SUBMISSION.md).
 
 ## Verify it yourself
 
 Both commands read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
-The output below was recorded at ledger 6327273 against pool 7 (`CA54TEP6…`), just before pool 8
-was deployed at ledger 6328121; run the same commands to check pool 8.
+This output was recorded against live pool 8 on 19 Dec 2026 ([`evidence/pool-8-live/`](evidence/pool-8-live/)):
 
 ```
 $ cd agents && npm ci && npm run verify
@@ -155,15 +142,15 @@ ok    swap zero: BadAmount
 ok    ask more out than the pool gives: Slippage
 ok    withdraw shares you do not own: NotEnoughShares
 ok    settle #0 a second time: AlreadySettled
-ok    settle #26 before its delay: TooEarly
-7/7 refusals confirmed against CA54TEP6XXLZ4C5EXBKRCXCGTA57VQ4M3EVLLVCATXVG4VZMG32KXGWY
+ok    settle #1829 before its delay: TooEarly
+7/7 refusals confirmed against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
 ```
 
 ```
 $ npm run audit
-replayed 27 swaps and 10 settles (0 learning steps) from CA54TEP6XXLZ4C5EXBKRCXCGTA57VQ4M3EVLLVCATXVG4VZMG32KXGWY
-both hidden layers recomputed from the input bits on 27 swaps; compiled layers sha256 b9c437e75de41295… matches the contract's model()
-final output bias -9, weights -50..52; contract net(): bias -9, 0 steps
+replayed 1831 swaps and 1810 settles (255 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+both hidden layers recomputed from the input bits on 1831 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
+final output bias 0, weights -43..13; contract net(): bias 0, 255 steps
 every layer, score, fee, learning step and the final weights match the independent replay
 ```
 
@@ -179,7 +166,7 @@ against the spec), and compares the result with the contract's `net()`.
 - **Not a dynamic-fee formula.** Fees that follow volatility by a hand-set curve already exist. The new part is a network whose weights are learned on-chain from settled outcomes.
 - **Not hand-labelled.** Every label, in training and live, is one the contract computed at settle from the oracle price. There is no setter for the weights: the hidden layers are compiled into the Wasm (their hash is readable through `model()`), and `settle` is the only path that changes the output layer.
 - **Not a large model.** 64 → 64 → 32 → 1, ternary hidden weights, about 4,200 non-zero. Small enough to run on every swap for 0.2% of the instruction limit.
-- **Not proven on real flow.** It prices our testnet arbitrage; on 14 days of real mainnet trades it doesn't beat a guess yet. See [Real mainnet flow](#real-mainnet-flow).
+- **Not proven on real flow.** It prices our testnet arbitrage; on 14 days of real mainnet trades it doesn't beat a guess yet. See [Real mainnet flow](docs/RESULTS.md#real-mainnet-flow).
 
 ## How it works
 
@@ -225,7 +212,7 @@ was trained on, because off those the small model often answers a different ques
 else goes to Xork's agent ([`agents/src/xork.ts`](agents/src/xork.ts)): a language model on our
 server that learns about the pool only through five read-only tools (prices, a fee quote from the
 network, recent trades, the network's state, the AI trader's record), each call listed under its
-answer. It signs nothing. Every reply says which half wrote it.
+answer. It signs nothing, declines anything off-topic, and a small icon under each reply shows which half wrote it.
 
 The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
@@ -271,25 +258,6 @@ Contracts.
 | `model` | anyone, read-only | the network's shape and the sha256 of its compiled hidden layers |
 | `deposit`, `withdraw` | liquidity provider, signed | add or remove liquidity pro rata |
 | `net`, `trade`, `trader`, `reserves`, `price`, `config` | anyone, read-only | state |
-
-## What testnet taught it
-
-Eight deployments. Each run exposed something the tests had not, and the next pool fixed it.
-Every run is archived in [`evidence/`](evidence/) with its trades and agent log.
-
-| Pool | What the live run showed | What changed |
-|---|---|---|
-| 1 | 10 swaps failed on chain: two agents in one ledger both wrote `Trade(next_id)` | Trades keyed per trader |
-| 2 | Labels were right (26 of 27 arbitrage trades toxic, 7 of 51 noise), learning too slow | Larger step, chosen from a replay of these trades |
-| 3 | Noise traders paid more than arbitrage. The arb agent quotes first and skips high fees, so only misjudged arb trades executed | New input: the trader's edge against the oracle |
-| 4 | Toxic trades paid more than benign (69 vs 52 bps), arb skipped 30 trades, but fees swung: one settle moved every score by up to 1,024 | Step 1, chosen in a local model of this market on held-out seeds |
-| 5 | Toxic trades paid 80 bps against 37 for benign in the later half; the arb agent skipped 40 trades. Each swap paid 0.128 XLM, mostly rent for a stored trade kept 30 days | Stored trades keep the network's minimum lifetime instead |
-| 6 | Toxic trades paid 73 bps against 32 for benign in the later half; extra fees won back 29% of toxic losses; swap fee 0.032 XLM. But the network starts from zero, so it priced nothing for its first ~100 settles, and it had no way to be queried directly | Two hidden layers trained on pools 5–6's labelled trades, compiled in; `run_model` |
-| 7 | Toxic trades paid 107 bps against 44 for benign; extra fees won back 125% of toxic losses. Tested on 14 days of real mainnet flow, it had no edge, and the trader's record saturated | The trader's toxic rate replaces the count (64 inputs); retrained on 18,277 mainnet trades plus testnet |
-| 8 | Running, open to anyone in the console, passkey wallets | — |
-
-Across pools 2–7 the contract's own label matched the agents' roles: 297 of 334 settled
-arbitrage trades were toxic, against 93 of 654 noise trades.
 
 ## Where the guarantee is enforced
 
@@ -390,11 +358,12 @@ SUBMISSION.md          hackathon submission text
 | Pool contract | `cargo test -p plasticity-pool` | 14 |
 | Chatbot network crate (vs the spec) | `cargo test -p plasticity-chat-model` | 4 |
 | Chatbot contract (incl. the Wasm cost check in CI) | `cargo test -p plasticity-chat` | 6 |
-| Agents (incl. the audit's network vs the spec) | `cd agents && npm test` | 4 |
-| Console (its network and chatbot copy vs the spec) | `cd dashboard && npm test` | 4 |
-| **Total** | | **38** |
+| Agents (the audit's network vs the spec, the AI trader's hash-chained ledger) | `cd agents && npm test` | 10 |
+| Console (its network and chatbot copy vs the spec, chat routing) | `cd dashboard && npm test` | 6 |
+| Relay (rate limits, daily caps, pause switch, origin check, transaction lock) | `cd relay && npm test` | 11 |
+| **Total** | | **57** |
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four suites, type-checks
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs every suite, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.
 
 ## Run it locally
@@ -423,6 +392,7 @@ Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper,
 
 | File | What it holds |
 |---|---|
+| [docs/RESULTS.md](docs/RESULTS.md) | Pool 7 in detail, the 14-day mainnet study, what each testnet pool taught the next |
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
 | [docs/CHAT.md](docs/CHAT.md) | Talk to Xork, the on-chain chatbot: the integer transformer, tool tokens, checks, cost |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |

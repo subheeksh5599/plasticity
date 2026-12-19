@@ -1,0 +1,14 @@
+pool CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF  (https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF)
+trades 1833, settled 1812, toxic 739, learning steps 255, bias now 0
+last swap: 2703065 instructions declared, fee 348492 stroops; last settle: 2180023 instructions, fee 9994 stroops
+┌─────────┬───────────┬────────┬─────────┬───────┬───────────┬─────────────────┬──────────────────┬─────────────┬───────────────┐
+│ (index) │ role      │ trades │ settled │ toxic │ avgFeeBps │ avgFeeFirstHalf │ avgFeeSecondHalf │ poolPnl     │ feesAboveBase │
+├─────────┼───────────┼────────┼─────────┼───────┼───────────┼─────────────────┼──────────────────┼─────────────┼───────────────┤
+│ 0       │ 'ai'      │ 13     │ 13      │ 11    │ 71.7      │ 78.3            │ 66               │ -0.4272075  │ 0.1547531     │
+│ 1       │ 'arb'     │ 583    │ 579     │ 539   │ 83.6      │ 88.8            │ 78.4             │ -32.0495335 │ 19.8176339    │
+│ 2       │ 'noise'   │ 1235   │ 1218    │ 188   │ 36.3      │ 37.1            │ 35.6             │ 83.917667   │ 3.0953365     │
+│ 3       │ 'visitor' │ 2      │ 2       │ 1     │ 62.5      │ 95              │ 30               │ 0.0258164   │ 0.0200264     │
+└─────────┴───────────┴────────┴─────────┴───────┴───────────┴─────────────────┴──────────────────┴─────────────┴───────────────┘
+average fee on trades that settled toxic: 79.1 bps (later half 75); benign: 32.9 bps (later half 32.4)
+fees above the 30 bps base: 21.5605 PUSD on toxic trades, 1.3546 on benign
+pool loss on toxic trades: -36.9557 PUSD; recovered by the extra fees: 58.3%
