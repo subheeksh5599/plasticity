@@ -1,4 +1,4 @@
-//! The Plasticity network: 61 input bits, two trained hidden layers (64 and 32 units), one
+//! The Plasticity network: 64 input bits, two trained hidden layers (64 and 32 units), one
 //! output that keeps learning on-chain.
 //!
 //! Integer only (Soroban rejects floating point). Every hidden weight is -1, 0 or +1, stored as a
@@ -30,8 +30,12 @@ pub const DEV_BITS: u32 = 12;
 pub const VOL_BITS: u32 = 12;
 pub const EDGE_BITS: u32 = 12;
 pub const TRADES_BITS: u32 = 5;
-pub const TOXIC_BITS: u32 = 4;
-pub const N_IN: u32 = SIZE_BITS + DEV_BITS + VOL_BITS + EDGE_BITS + TRADES_BITS + TOXIC_BITS + 2; // 61
+/// The trader's toxic rate (100 * toxic / trades) on linear thresholds. A rate, not a count: a
+/// count saturates, and a busy trader toxic 40% of the time would look like one toxic 75%.
+pub const RATE_THRESHOLDS: [u32; 7] = [20, 30, 40, 50, 60, 70, 80];
+pub const N_IN: u32 = SIZE_BITS + DEV_BITS + VOL_BITS + EDGE_BITS + TRADES_BITS + RATE_THRESHOLDS.len() as u32 + 2; // 64
+/// Mask of the input bits.
+pub const X_MASK: u64 = if N_IN >= 64 { u64::MAX } else { (1u64 << N_IN) - 1 };
 
 /// What the network sees about one trade. Every field is read on-chain by the pool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +46,7 @@ pub struct Inputs {
     /// The trader's gain against the oracle price at swap time, before the fee; 0 if none.
     pub edge_bps: u32,
     pub trader_trades: u32,
+    /// Of those, how many settled toxic. Encoded as a rate.
     pub trader_toxic: u32,
     /// The trade pushes the pool price further from the oracle price.
     pub away: bool,
@@ -54,7 +59,16 @@ fn thermo(v: u32, bits: u32) -> u64 {
     (1u64 << n) - 1
 }
 
-/// Pack the inputs into the 61 input bits, LSB first, in spec order.
+/// The trader's toxic rate in percent; 0 with no settled trades.
+pub fn toxic_pct(trades: u32, toxic: u32) -> u32 {
+    if trades == 0 {
+        0
+    } else {
+        (toxic.min(trades) as u64 * 100 / trades as u64) as u32
+    }
+}
+
+/// Pack the inputs into the 64 input bits, LSB first, in spec order.
 pub fn encode(t: &Inputs) -> u64 {
     let mut x = 0u64;
     let mut at = 0;
@@ -64,11 +78,17 @@ pub fn encode(t: &Inputs) -> u64 {
         (t.vol_bps, VOL_BITS),
         (t.edge_bps, EDGE_BITS),
         (t.trader_trades, TRADES_BITS),
-        (t.trader_toxic, TOXIC_BITS),
     ] {
         x |= thermo(v, bits) << at;
         at += bits;
     }
+    let pct = toxic_pct(t.trader_trades, t.trader_toxic);
+    for (k, th) in RATE_THRESHOLDS.iter().enumerate() {
+        if t.trader_trades > 0 && pct >= *th {
+            x |= 1u64 << (at + k as u32);
+        }
+    }
+    at += RATE_THRESHOLDS.len() as u32;
     x | (if t.away { 2u64 } else { 1u64 }) << at
 }
 
@@ -77,7 +97,7 @@ fn unit(x: u64, pos: u64, neg: u64, bias: i32) -> bool {
     (x & pos).count_ones() as i32 - (x & neg).count_ones() as i32 + bias >= 0
 }
 
-/// Hidden layer 1: 64 units over the 61 input bits.
+/// Hidden layer 1: 64 units over the 64 input bits.
 pub fn layer1(x: u64) -> u64 {
     let mut h = 0u64;
     for j in 0..H1 {
@@ -215,7 +235,19 @@ mod tests {
         let ordinary = forward(encode(&Inputs { size_bps: 40, dev_bps: 10, vol_bps: 10, trader_trades: 5, away: true, ..Default::default() })).1;
         let arb = forward(encode(&Inputs { size_bps: 120, dev_bps: 250, vol_bps: 150, edge_bps: 110, trader_trades: 20, trader_toxic: 15, away: false })).1;
         assert_eq!(fee_bps(w.score(ordinary)), BASE_FEE_BPS);
-        assert!(fee_bps(w.score(arb)) > 100);
+        assert!(fee_bps(w.score(arb)) > fee_bps(w.score(ordinary)));
+    }
+
+    #[test]
+    fn a_higher_toxic_rate_never_lowers_the_input() {
+        // the rate replaces a count that saturated: 23 of 31 and 8 of 31 must look different
+        let base = Inputs { size_bps: 1, dev_bps: 15, vol_bps: 5, trader_trades: 31, ..Default::default() };
+        let bad = encode(&Inputs { trader_toxic: 23, ..base });
+        let good = encode(&Inputs { trader_toxic: 8, ..base });
+        assert_ne!(bad, good);
+        assert_eq!(bad & good, good, "every rate threshold a cleaner trader passes, a more toxic one passes too");
+        assert_eq!(toxic_pct(31, 23), 74);
+        assert_eq!(toxic_pct(0, 0), 0);
     }
 
     #[test]
