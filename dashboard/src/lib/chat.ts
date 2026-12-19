@@ -83,13 +83,14 @@ export class ChatModel {
     this.b = new DataView(blob.buffer, blob.byteOffset, blob.length);
   }
 
+  // projections are stored one output row at a time: [out][in]
   private mv(x: number[], w: string, b: string, n: number) {
-    const W = this.off[w], B = this.boff[b], out = new Array<number>(n);
-    for (let j = 0; j < n; j++) out[j] = this.b.getInt32(B + 4 * j, true);
-    for (let i = 0; i < x.length; i++) {
-      const xi = x[i];
-      if (!xi) continue;
-      for (let j = 0; j < n; j++) out[j] += xi * this.w[W + i * n + j];
+    const W = this.off[w], B = this.boff[b], k = x.length, out = new Array<number>(n);
+    for (let j = 0; j < n; j++) {
+      let acc = this.b.getInt32(B + 4 * j, true);
+      const row = W + j * k;
+      for (let i = 0; i < k; i++) acc += x[i] * this.w[row + i];
+      out[j] = acc;
     }
     return out;
   }

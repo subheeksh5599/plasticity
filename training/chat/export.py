@@ -4,7 +4,7 @@
 
 Refuses to write anything unless every training question (as written in corpus.py) gets its
 answer back word for word from model.py. Writes:
-  contracts/chat-model/src/weights.bin   int8 matrices then int32 biases (layout in model.py)
+  contracts/chat-model/src/weights.bin   int8 embeddings, int8 projections stored [out][in], int32 biases
   contracts/chat-model/src/meta.rs       vocab size and the weights' SHA-256
   contracts/chat-model/src/golden.rs     next-token and full-reply vectors for the Rust tests
   dashboard/src/lib/chat-vocab.json      merges for the console's tokenizer
@@ -26,7 +26,9 @@ def blob(W):
     for name, _, _ in M.SHAPES:
         a = W[name]
         assert a.min() >= -127 and a.max() <= 127, name
-        out += a.astype(np.int8).tobytes()
+        if name not in ("E", "P"):
+            a = a.T  # projections are stored one output row at a time: [out][in]
+        out += np.ascontiguousarray(a).astype(np.int8).tobytes()
     for name, _ in M.BIASES:
         out += b"".join(struct.pack("<i", int(x)) for x in W[name])
     return bytes(out)
