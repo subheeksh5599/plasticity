@@ -55,6 +55,23 @@ check("model() shape = 64 -> 64 -> 32 -> 1", "64,64,32", `${model.n_in},${model.
 const decimals = await read<number>(deployment.oracle.contract, "decimals");
 check("oracle decimals() = record oracle decimals", deployment.oracle.decimals, decimals);
 
+// 5. The chatbot, once scripts/deploy-chat.sh has recorded it: its code, the weights it reports,
+// the weights this checkout compiles in, and the pool it reads.
+let chat: Record<string, unknown> | null = null;
+if (deployment.chat) {
+  const c = deployment.chat;
+  const cw = await withRetry(() => server.getContractWasmByContractId(c.contract));
+  const meta = readFileSync(fileURLToPath(new URL("../../contracts/chat-model/src/meta.rs", import.meta.url)), "utf8");
+  const committed = meta.match(/WEIGHTS_SHA256: &str = "([0-9a-f]+)"/)?.[1] ?? "(no meta.rs)";
+  const info = await read<{ weights_sha256: string; pool: string; d: number; layers: number; ctx: number }>(c.contract, "model");
+  check("chat deployed Wasm sha256 = record chat.wasmSha256", c.wasmSha256, sha256(cw));
+  check("chat model() weights sha256 = contracts/chat-model/src/meta.rs", committed, info.weights_sha256);
+  check("chat model() weights sha256 = record chat.weightsSha256", c.weightsSha256, info.weights_sha256);
+  check("chat model() pool = record pool", deployment.pool, info.pool);
+  check("chat model() shape = d48, 2 layers, context 80", "48,2,80", `${info.d},${info.layers},${info.ctx}`);
+  chat = { contract: c.contract, wasmSha256: sha256(cw), wasmBytes: cw.length, weightsSha256: info.weights_sha256 };
+}
+
 const latest = await withRetry(() => server.getLatestLedger());
 const verdict = checks.every((c) => c.pass) ? "PASS" : "FAIL";
 for (const c of checks) console.log(`${c.pass ? "ok  " : "FAIL"}  ${c.name}${c.pass ? "" : `: expected ${c.expected}, got ${c.actual}`}`);
@@ -71,6 +88,7 @@ const record = {
     verdict,
   },
   pool: { contract: deployment.pool, wasmSha256: onChainSha, wasmBytes: wasm.length, frozenLayersSha256: model.frozen_sha256 },
+  ...(chat ? { chat } : {}),
   checks,
 };
 const out = fileURLToPath(new URL("../../verification.testnet.json", import.meta.url));

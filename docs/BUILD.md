@@ -40,6 +40,19 @@ What `--yes` does:
 It writes `deployments.testnet.json` (public addresses, Wasm hash) and `agents/.env`
 (testnet secrets, gitignored, mode 600).
 
+## The chatbot contract
+
+```bash
+scripts/deploy-chat.sh                 # prints the plan, spends nothing
+scripts/deploy-chat.sh --yes           # deploys plasticity-chat for the pool in deployments.testnet.json
+```
+
+It builds `plasticity-chat`, deploys it with the pool's address as its only constructor argument,
+calls `model()` once, and adds a `chat` entry (contract, Wasm hash, weights hash, ledger) to
+`deployments.testnet.json`. Rebuild the console afterwards; the Ask page reads the address at
+build time. `npm run verify-deployment` then checks the chat contract's code and weights too.
+Design and retraining: [CHAT.md](CHAT.md).
+
 ## Run the market
 
 ```

@@ -1292,6 +1292,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "plasticity-chat"
+version = "0.1.0"
+dependencies = [
+ "plasticity-chat-model",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "plasticity-chat-model"
+version = "0.1.0"
+
+[[package]]
 name = "plasticity-net"
 version = "0.1.0"
 dependencies = [

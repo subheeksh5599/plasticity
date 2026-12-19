@@ -58,6 +58,13 @@ Traders sign with a passkey. The console creates a Smart Account Kit wallet (Ope
 accounts) with one fingerprint; a small relay pays the fees and can only sponsor wallet creation
 and calls into the pool, so it can never sign for the wallet.
 
+**Ask the pool.** The console also has a chatbot whose network is a Soroban contract: a 2-layer
+integer transformer (about 71,000 int8 weights compiled into the Wasm) that answers questions
+about Plasticity one token per free contract call. The page shows the raw call and result for each
+word and re-runs it in the browser from the published weights. When an answer needs a live
+number, the model writes a tool token and the chat contract reads the pool's price, Reflector's
+price, the trade count or the learning steps from the pool contract. Design: [docs/CHAT.md](docs/CHAT.md).
+
 **Results.** On testnet pool 7 (331 swaps, 304 settles from our agents and visitors), trades that
 settled toxic paid 107 bps against 44 bps for benign ones, and the fees above the 30 bps base won
 back 125% of what toxic trades took. On 14 days of real mainnet flow, read-only, the network does
@@ -72,6 +79,12 @@ see.
   compare. `contracts/pool` is the pool: `swap`, `settle`, `quote`, `run_model`, liquidity,
   events. A swap costs about 812,000 instructions with both hidden layers, 0.2% of the
   400M-instruction limit. The Wasm is about 30 KB.
+- **Chatbot (Rust and Python).** `contracts/chat-model` is a `no_std` integer transformer (shift
+  instead of layer norm, a 32-entry table instead of softmax); `contracts/chat` wraps it with
+  `next_token`, `reply`, `live` and `model`. `training/chat/train.py` trains with the exact integer
+  forward pass in the loop; CI checks the Rust crate, the contract, the console's copy and a
+  numpy-only re-run against the same vectors, and meters a full answer as Wasm against the
+  400M-instruction limit.
 - **Training (Python).** `training/train.py` trains the hidden layers with a straight-through
   estimator, so what it measures is the exact integer network, on 18,277 mainnet trades and 776
   testnet trades labelled by the contract's own rule. Settings were picked on validation; the

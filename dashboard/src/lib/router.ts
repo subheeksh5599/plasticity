@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 export const ROUTES = {
   overview: "Overview",
   model: "Run the model",
+  ask: "Ask the pool",
   agent: "AI trader",
   trade: "Trade",
   trades: "Trades",

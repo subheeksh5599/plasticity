@@ -22,6 +22,20 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
           echo "wasm: $size bytes"
           test "$size" -lt 131072
+      - name: Chatbot contract builds under the size limit, and a full answer fits the instruction limit
+        run: |
+          stellar contract build --package plasticity-chat
+          size=$(stat -c %s target/wasm32v1-none/release/plasticity_chat.wasm)
+          echo "chat wasm: $size bytes"
+          test "$size" -lt 131072
+          CHAT_WASM=$PWD/target/wasm32v1-none/release/plasticity_chat.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Chatbot spec reproduces the committed weights' answers
+        run: |
+          python -m pip install --quiet numpy
+          python training/chat/check.py
 
   agents:
     runs-on: ubuntu-latest

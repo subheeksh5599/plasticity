@@ -1,0 +1,9 @@
+[package]
+name = "plasticity-chat-model"
+description = "The chatbot's integer transformer: no floats, no allocation, no dependencies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
