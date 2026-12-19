@@ -59,7 +59,7 @@ function passkeyError(e: unknown): Error {
   if (name === "NotAllowedError" || /not allowed|timed out|cancel/i.test(msg)) {
     return new Error("The passkey prompt was closed, timed out, or this tab was not in focus. Click the button again and approve the prompt.");
   }
-  if (name === "SecurityError") return new Error("This browser refused a passkey for this site. Try Chrome, Safari or Edge, or use the quick test key below.");
+  if (name === "SecurityError") return new Error("This browser refused a passkey for this site. Try Chrome, Safari or Edge, or use the quick test key on the Trade page.");
   return e instanceof Error ? e : new Error(msg);
 }
 

@@ -5,6 +5,7 @@ import { PageHeader } from "@/kit/ui-patterns/page-header";
 import { Widget, WidgetHeader, WidgetValue } from "@/kit/widgets/widget";
 import { FeeBars } from "@/components/fee-bars";
 import { NetworkDiagram } from "@/components/network-diagram";
+import { FirstTrade } from "@/components/first-trade";
 import { TradesTable } from "@/components/trades-table";
 import { fmt, price } from "@/lib/chain";
 import { deployment, roleOf } from "@/lib/deployment";
@@ -47,6 +48,11 @@ export function Overview() {
         description="A liquidity pool whose fee is set, trade by trade, by a neural network inside the contract. Everything here is read live from Stellar testnet."
         actions={<Button nativeButton={false} render={<a href={href("trade")} />}>Make a trade <ArrowRightIcon data-icon="inline-end" /></Button>}
       />
+
+      <Widget>
+        <WidgetHeader title="Make a real trade in one click" />
+        <div className="px-5"><FirstTrade /></div>
+      </Widget>
 
       <Widget>
         <WidgetHeader title="For the people whose money is in the pool" />

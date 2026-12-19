@@ -35,7 +35,7 @@ DEXs (Soroswap, Aquarius, Phoenix) who could use a learned fee instead of a flat
 
 Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Stellar testnet, nothing to install):
 
-1. **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)**: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network's quote is the fee you pay.
+1. **[One click on the Overview](https://plasticity-alpha.vercel.app/dashboard/)** makes a passkey wallet, funds it and swaps 10 XLM; or use **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)** to choose the size. Either way: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network's quote is the fee you pay.
 2. **Watch it settle**: about five minutes later your trade is labelled on chain, toxic or benign, and the network learns from it. It shows on [Trades](https://plasticity-alpha.vercel.app/dashboard/#/trades) and [Network](https://plasticity-alpha.vercel.app/dashboard/#/network).
 3. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
 
