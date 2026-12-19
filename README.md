@@ -52,6 +52,7 @@ ANYONE CAN REPLAY EVERY STEP        ≠  TRUST THE WEIGHTS
 | Fee-sponsor relay | Live; sponsors only wallet creation and calls into the pool | [`relay/src/server.ts`](relay/src/server.ts), [`/health`](https://plasticity-relay.187.127.137.136.sslip.io/health) |
 | Price feed | Reflector testnet, XLM/USD, 5-minute updates | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Trading agents and keeper | Running against pool 8 on a server, under pm2 | [`agents/src/run.ts`](agents/src/run.ts), [`scripts/agents-to-vps.sh`](scripts/agents-to-vps.sh) |
+| AI trader | A language model (gpt-oss-120b) trading against the network every 2–3 minutes. Each decision is committed on chain (memo = SHA-256 of what it saw and said) before it acts; the console re-hashes and checks it | [`agents/src/ai.ts`](agents/src/ai.ts), [feed](https://plasticity-ai.187.127.137.136.sslip.io/status), first trade [#125](https://stellar.expert/explorer/testnet/tx/2222b9d11c600bbfe1bb5685c7e38c382ff742043efc28b8fb3581c81c9413f6) |
 | Mainnet study | 47,689 trades from Stellar's XLM/USDC pool, Dec 5–19 2026, read-only; nothing deployed or spent on mainnet | [`training/mainnet/`](training/mainnet/) |
 | Training | Settings picked on validation, two held-out tests scored once | [`training/train.py`](training/train.py), [`experiments/weights.json`](experiments/weights.json) |
 | Earlier live runs | Pools 1–7, 1,180 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
@@ -199,6 +200,7 @@ flowchart TB
         N[noise-1..3<br/>random trades]
         A[arb<br/>trades toward Reflector's price]
         K[keeper<br/>settles matured trades]
+        AI[AI trader<br/>language model picks among quotes]
         V[audit / verify / report<br/>read-only]
     end
     subgraph Chain["Stellar testnet"]
@@ -211,6 +213,7 @@ flowchart TB
     N -->|swap| P
     A -->|quote, swap| P
     K -->|settle| P
+    AI -->|quote, swap; decision hash as memo| P
     P -->|lastprice| R
     P --> X
     P --> U
@@ -304,7 +307,8 @@ being extended to 30 days. They only have to live until settlement, about five m
 
 ## Limitations
 
-- **Our agents, real chain.** Every trade is a real testnet transaction, but the flow comes from five agents we wrote, not from a market.
+- **Our agents, real chain.** Every trade is a real testnet transaction, but the flow comes from agents we wrote, not from a market. The AI trader decides for itself, but it is one more participant, not evidence that the network works.
+- **The AI trader runs on our server.** Its reasoning is committed on chain, so it cannot be rewritten afterwards, but the model call itself happens off-chain at the model provider.
 - **No edge on real flow yet.** On four held-out days of mainnet trades the network is right 58.2% of the time against 57.9% for always guessing the majority, and its fees barely differ between toxic and benign trades.
 - **A five-minute oracle.** The contract can only see Reflector's price, which updates every five minutes. Real arbitrage trades against the live price, so the edge input is noisy on mainnet.
 - **Frozen layers mean a redeploy to retrain.** There is no upgrade path by design, so better hidden layers need a new pool and liquidity moved to it.
@@ -324,7 +328,7 @@ training/              train.py; testnet trades exported from events; mainnet/ f
                        featurizes Stellar's XLM/USDC pool exactly as the contract would
 experiments/net.py     the spec, and the golden vectors every copy is tested against
 experiments/           replay.py and market_model.py: setting choice only, not evidence
-agents/src/            run.ts (agents + keeper), audit.ts, verify.ts, report.ts, export.ts
+agents/src/            run.ts (agents + keeper), ai.ts (AI trader), audit.ts, verify.ts, report.ts, export.ts
 dashboard/             the console: React, reads the pool from Stellar testnet, run the model,
                        trade from a passkey wallet (Smart Account Kit)
 relay/                 fee-sponsor relay for passkey wallets: pool calls and wallet creation only
