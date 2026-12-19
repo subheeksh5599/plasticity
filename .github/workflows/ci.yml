@@ -22,7 +22,7 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
           echo "wasm: $size bytes"
           test "$size" -lt 131072
-      - name: Chatbot contract builds under the size limit; a full-context word and a 32-token reply fit the instruction limit
+      - name: Chatbot contract builds under the size limit; a full-context word and a 16-token reply fit the instruction limit
         run: |
           stellar contract build --package plasticity-chat
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_chat.wasm)

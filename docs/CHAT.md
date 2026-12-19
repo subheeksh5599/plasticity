@@ -13,7 +13,7 @@ contract one token per `eth_call`. This is the same idea built for Soroban, and 
 |---|---|---|
 | The network: 2 layers, 2 heads, d=48, feed-forward 96, context 80, ~71k int8 weights | `contracts/chat-model` (no_std, no dependencies), compiled into the `plasticity-chat` contract | `models/chatbot-transformer/src/the earlier chatbotV20.sol`, weights in data contracts |
 | `next_token(history) -> { token, logit }` | contract, called by simulation once per word | `nextToken(bytes) -> (uint16, int32)` via `eth_call` |
-| `reply(history, max_new)` | contract: up to 32 tokens of the answer in one call, with a key/value cache; reason 2 means call again | `chat(bytes, uint256)` |
+| `reply(history, max_new)` | contract: up to 16 tokens of the answer in one call, with a key/value cache; reason 2 means call again | `chat(bytes, uint256)` |
 | `live()`: the pool's price, Reflector's price, the trade count, the learning steps | contract, cross-contract reads of the pool | none: the earlier chatbot only knows its training data |
 | `model()`: weights SHA-256, shape, pool address | contract | the chunk hashes checked in its constructor |
 | Tokenizer (byte-level BPE, 320 tokens) | the browser, `dashboard/src/lib/chat.ts` | `web/lib/chatbot.js` |
@@ -56,7 +56,7 @@ come from the pool, as it is now.
 | The committed weights still give the committed answers, with numpy only | `training/chat/check.py`, in CI |
 | The Rust crate matches the spec, token and logit | `cargo test -p plasticity-chat-model` |
 | The contract matches the spec; bad histories are refused; `live()` reads the pool | `cargo test -p plasticity-chat` |
-| The built Wasm fits 128 KiB; `next_token` on a full 80-token context and a 32-token `reply` fit the 400M instruction limit, metered as Wasm | CI, contracts job |
+| The built Wasm fits 128 KiB; `next_token` on a full 80-token context and a 16-token `reply` fit the 400M instruction limit, metered as Wasm | CI, contracts job |
 | The console's tokenizer and network copy match the spec | `dashboard/test/chat.test.ts` |
 | The deployed contract's code and weights hash are this checkout's | `npm run verify-deployment` |
 
