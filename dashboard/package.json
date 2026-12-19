@@ -10,13 +10,14 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
-    "@stellar/stellar-sdk": "~16.4.0",
+    "@stellar/stellar-sdk": "~17.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.560.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "recharts": "^3.11.3",
+    "smart-account-kit": "^0.11.1",
     "tailwind-merge": "^3.4.0",
     "zustand": "^5.1.0"
   },

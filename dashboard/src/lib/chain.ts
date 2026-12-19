@@ -69,7 +69,7 @@ export async function readAt<T>(method: string, ...args: xdr.ScVal[]): Promise<{
   if (rpc.Api.isSimulationError(sim)) throw new ChainError(sim.error);
   const ok = sim as rpc.Api.SimulateTransactionSuccessResponse;
   let cpu: number | null = null;
-  try { cpu = Number(ok.transactionData.build().resources().instructions()); } catch { /* older RPC shape */ }
+  try { const r = ok.transactionData.build().resources as unknown as { instructions: number | (() => number) }; cpu = Number(typeof r.instructions === "function" ? r.instructions() : r.instructions); } catch { /* older RPC shape */ }
   return { result: scValToNative(ok.result!.retval) as T, ledger: ok.latestLedger, rawXdr: ok.result!.retval.toXDR("base64"), cpu };
 }
 

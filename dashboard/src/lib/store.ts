@@ -4,6 +4,8 @@ import { Keypair } from "@stellar/stellar-sdk";
 import {
   addr, balances, poolEvents, read, type Balances, type Config, type NetState, type SettleEvent, type SwapEvent,
 } from "./chain";
+import { deployment } from "./deployment";
+import * as pk from "./passkey";
 
 export type Trade = SwapEvent & { settle: SettleEvent | null };
 
@@ -20,6 +22,10 @@ type State = {
   cursor: string | null;
   wallet: Keypair | null;
   bal: Balances | null;
+  /** The passkey smart wallet (C… address), when connected. */
+  passkey: string | null;
+  pkBal: { xlm: bigint; pusd: bigint } | null;
+  setPasskey: (contractId: string | null) => void;
   refresh: () => Promise<void>;
   refreshWallet: () => Promise<void>;
   newWallet: () => void;
@@ -40,6 +46,8 @@ export const useApp = create<State>()((set, get) => ({
   reserves: null, price: null, net: null, config: null,
   trades: [], settles: [], cursor: null,
   wallet: saved, bal: null,
+  passkey: null, pkBal: null,
+  setPasskey: (contractId) => { set({ passkey: contractId, pkBal: null }); void get().refreshWallet(); },
 
   refresh: async () => {
     try {
@@ -67,6 +75,11 @@ export const useApp = create<State>()((set, get) => ({
   refreshWallet: async () => {
     const w = get().wallet;
     if (w) set({ bal: await balances(w.publicKey()) });
+    const p = get().passkey;
+    if (p) {
+      const [xlm, pusd] = await Promise.all([pk.tokenBalance(deployment.tokenA.contract, p), pk.tokenBalance(deployment.tokenB.contract, p)]);
+      set({ pkBal: { xlm, pusd } });
+    }
   },
 
   newWallet: () => {
@@ -83,6 +96,7 @@ export function startPolling() {
   const tick = () => { void useApp.getState().refresh(); void useApp.getState().refreshWallet(); };
   tick();
   setInterval(tick, 10_000);
+  void pk.restore().then((id) => { if (id) useApp.getState().setPasskey(id); });
 }
 
 /** The trader's record as the pool stores it. */
@@ -91,3 +105,6 @@ export const traderStats = (trader: string) => read<{ trades: number; toxic: num
 // ---- derived ---------------------------------------------------------------------------------
 
 export const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+/** The address the console acts as: the passkey wallet if connected, else the throwaway key. */
+export const useMe = () => useApp((s) => s.passkey ?? s.wallet?.publicKey() ?? null);
