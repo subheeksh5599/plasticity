@@ -1,19 +1,26 @@
-//! The Plasticity network: 61 input bits, 64 fixed hidden units, one learned output.
+//! The Plasticity network: 61 input bits, two trained hidden layers (64 and 32 units), one
+//! output that keeps learning on-chain.
 //!
-//! Integer only (Soroban rejects floating point). The hidden layer is a fixed ±1
-//! projection generated at compile time from a published seed and packed as one
-//! `u64` mask per unit, so a hidden unit is one XOR, one popcount and a compare.
-//! The output layer (64 weights and a bias) is the part that learns on-chain.
+//! Integer only (Soroban rejects floating point). Every hidden weight is -1, 0 or +1, stored as a
+//! pair of bit masks per unit, so a unit is two ANDs, two popcounts, an add and a compare. The
+//! trained layers are compile-time constants (`weights.rs`, generated from
+//! `experiments/weights.json`); the output layer (32 weights and a bias) lives in contract
+//! storage and learns from every settled trade.
 //!
 //! `experiments/net.py` is the spec; `tests` compares this crate with it bit for bit.
 #![no_std]
 
-pub const HIDDEN: usize = 64;
-pub const SEED: u32 = 0x504C_4153; // "PLAS"
+mod weights;
+pub use weights::{FROZEN_SHA256, L1_BIAS, L1_NEG, L1_POS, L2_BIAS, L2_NEG, L2_POS, OUT_BIAS0, OUT_W0};
+
+pub const H1: usize = 64;
+pub const H2: usize = 32;
+/// Kept for callers that size the learned layer.
+pub const HIDDEN: usize = H2;
 pub const MARGIN: i32 = 60;
 pub const STEP: i32 = 1;
 pub const CLAMP: i32 = 2000;
-pub const BIAS0: i32 = -300;
+pub const BIAS0: i32 = OUT_BIAS0;
 pub const BASE_FEE_BPS: u32 = 30;
 pub const MAX_FEE_BPS: u32 = 1000;
 
@@ -25,7 +32,6 @@ pub const EDGE_BITS: u32 = 12;
 pub const TRADES_BITS: u32 = 5;
 pub const TOXIC_BITS: u32 = 4;
 pub const N_IN: u32 = SIZE_BITS + DEV_BITS + VOL_BITS + EDGE_BITS + TRADES_BITS + TOXIC_BITS + 2; // 61
-const IN_MASK: u64 = (1u64 << N_IN) - 1;
 
 /// What the network sees about one trade. Every field is read on-chain by the pool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,38 +47,9 @@ pub struct Inputs {
     pub away: bool,
 }
 
-const fn xorshift32(mut s: u32) -> u32 {
-    s ^= s << 13;
-    s ^= s >> 17;
-    s ^= s << 5;
-    s
-}
-
-/// Hidden layer masks: bit i of unit j is 1 when that weight is +1.
-pub const PROJ: [u64; HIDDEN] = {
-    let mut out = [0u64; HIDDEN];
-    let mut s = SEED;
-    let mut j = 0;
-    while j < HIDDEN {
-        let mut m = 0u64;
-        let mut i = 0;
-        while i < N_IN {
-            s = xorshift32(s);
-            if s >> 31 == 1 {
-                m |= 1 << i;
-            }
-            i += 1;
-        }
-        out[j] = m;
-        j += 1;
-    }
-    out
-};
-
 /// `bits` bits where bit k is set when `v >= 2^k`.
 #[inline]
 fn thermo(v: u32, bits: u32) -> u64 {
-    // number of set bits = number of k in [0, bits) with 2^k <= v = min(bits, floor(log2 v) + 1)
     let n = if v == 0 { 0 } else { (32 - v.leading_zeros()).min(bits) };
     (1u64 << n) - 1
 }
@@ -95,53 +72,75 @@ pub fn encode(t: &Inputs) -> u64 {
     x | (if t.away { 2u64 } else { 1u64 }) << at
 }
 
-/// The 64 hidden units for one input, as a bit set (bit j = unit j on).
-pub fn hidden(x: u64) -> u64 {
+#[inline]
+fn unit(x: u64, pos: u64, neg: u64, bias: i32) -> bool {
+    (x & pos).count_ones() as i32 - (x & neg).count_ones() as i32 + bias >= 0
+}
+
+/// Hidden layer 1: 64 units over the 61 input bits.
+pub fn layer1(x: u64) -> u64 {
     let mut h = 0u64;
-    for (j, mask) in PROJ.iter().enumerate() {
-        let agree = (!(x ^ mask) & IN_MASK).count_ones() as i32;
-        if 2 * agree - N_IN as i32 >= 0 {
+    for j in 0..H1 {
+        if unit(x, L1_POS[j], L1_NEG[j], L1_BIAS[j]) {
             h |= 1 << j;
         }
     }
     h
 }
 
+/// Hidden layer 2: 32 units over layer 1.
+pub fn layer2(h1: u64) -> u32 {
+    let mut h = 0u32;
+    for k in 0..H2 {
+        if unit(h1, L2_POS[k], L2_NEG[k], L2_BIAS[k]) {
+            h |= 1 << k;
+        }
+    }
+    h
+}
+
+/// Both hidden layers for one input.
+pub fn forward(x: u64) -> (u64, u32) {
+    let h1 = layer1(x);
+    (h1, layer2(h1))
+}
+
 /// The learned output layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Weights {
-    pub w: [i32; HIDDEN],
+    pub w: [i32; H2],
     pub bias: i32,
 }
 
 impl Default for Weights {
+    /// The trained starting point.
     fn default() -> Self {
-        Self { w: [0; HIDDEN], bias: BIAS0 }
+        Self { w: OUT_W0, bias: OUT_BIAS0 }
     }
 }
 
 impl Weights {
-    pub fn score(&self, h: u64) -> i32 {
+    pub fn score(&self, h2: u32) -> i32 {
         let mut s = self.bias;
-        for j in 0..HIDDEN {
-            if h >> j & 1 == 1 {
-                s += self.w[j];
+        for k in 0..H2 {
+            if h2 >> k & 1 == 1 {
+                s += self.w[k];
             } else {
-                s -= self.w[j];
+                s -= self.w[k];
             }
         }
         s
     }
 
     /// One learning step from a label: +1 toxic, -1 benign. Returns whether anything changed.
-    pub fn learn(&mut self, h: u64, label: i32) -> bool {
+    pub fn learn(&mut self, h2: u32, label: i32) -> bool {
         debug_assert!(label == 1 || label == -1);
-        if label * self.score(h) >= MARGIN {
+        if label * self.score(h2) >= MARGIN {
             return false;
         }
-        for j in 0..HIDDEN {
-            let dir = if h >> j & 1 == 1 { 1 } else { -1 };
-            self.w[j] = (self.w[j] + label * STEP * dir).clamp(-CLAMP, CLAMP);
+        for k in 0..H2 {
+            let dir = if h2 >> k & 1 == 1 { 1 } else { -1 };
+            self.w[k] = (self.w[k] + label * STEP * dir).clamp(-CLAMP, CLAMP);
         }
         self.bias = (self.bias + label * STEP).clamp(-CLAMP, CLAMP);
         true
@@ -157,7 +156,7 @@ pub fn fee_bps(score: i32) -> u32 {
 mod tests {
     extern crate std;
     use super::*;
-    use std::{process::Command, string::String, vec::Vec};
+    use std::{process::Command, string::{String, ToString}, vec::Vec};
 
     fn golden() -> serde_json::Value {
         let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../experiments/net.py");
@@ -170,9 +169,7 @@ mod tests {
     fn matches_the_spec_bit_for_bit() {
         let g = golden();
         assert_eq!(g["n_in"].as_u64().unwrap() as u32, N_IN);
-        let masks: Vec<u64> = g["proj_masks"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().parse().unwrap()).collect();
-        assert_eq!(masks.as_slice(), &PROJ[..], "hidden layer");
-
+        assert_eq!(g["frozen_sha256"].as_str().unwrap(), FROZEN_SHA256, "weights.rs is stale: run experiments/gen_weights.py");
         let mut w = Weights::default();
         for (i, s) in g["steps"].as_array().unwrap().iter().enumerate() {
             let t = &s["t"];
@@ -185,13 +182,15 @@ mod tests {
                 trader_toxic: t["trader_toxic"].as_u64().unwrap() as u32,
                 away: t["away"].as_u64().unwrap() == 1,
             };
-            let h = hidden(encode(&inp));
-            let bits: String = (0..HIDDEN).map(|j| if h >> j & 1 == 1 { '1' } else { '0' }).collect();
-            assert_eq!(bits, s["hidden"].as_str().unwrap(), "step {i} hidden");
-            let sc = w.score(h);
+            let x = encode(&inp);
+            assert_eq!(x.to_string(), s["x"].as_str().unwrap(), "step {i} input bits");
+            let (h1, h2) = forward(x);
+            assert_eq!(h1.to_string(), s["h1"].as_str().unwrap(), "step {i} layer 1");
+            assert_eq!(h2 as u64, s["h2"].as_u64().unwrap(), "step {i} layer 2");
+            let sc = w.score(h2);
             assert_eq!(sc as i64, s["score"].as_i64().unwrap(), "step {i} score");
             assert_eq!(fee_bps(sc) as u64, s["fee"].as_u64().unwrap(), "step {i} fee");
-            let changed = w.learn(h, s["label"].as_i64().unwrap() as i32);
+            let changed = w.learn(h2, s["label"].as_i64().unwrap() as i32);
             assert_eq!(changed, s["changed"].as_bool().unwrap(), "step {i} changed");
             assert_eq!(w.bias as i64, s["bias"].as_i64().unwrap(), "step {i} bias");
             assert_eq!(w.w.iter().map(|v| *v as i64).sum::<i64>(), s["w_sum"].as_i64().unwrap(), "step {i} weight sum");
@@ -211,27 +210,30 @@ mod tests {
     }
 
     #[test]
-    fn learning_separates_two_patterns() {
-        // toxic: big trade, far from oracle, pushing away; benign: small, near, toward.
-        let toxic = hidden(encode(&Inputs { size_bps: 3000, dev_bps: 900, vol_bps: 600, edge_bps: 400, ..Default::default() }));
-        let benign = hidden(encode(&Inputs { size_bps: 20, dev_bps: 5, vol_bps: 3, trader_trades: 9, ..Default::default() }));
+    fn trained_network_prices_arbitrage_above_ordinary_flow() {
+        let w = Weights::default();
+        let ordinary = forward(encode(&Inputs { size_bps: 40, dev_bps: 10, vol_bps: 10, trader_trades: 5, away: true, ..Default::default() })).1;
+        let arb = forward(encode(&Inputs { size_bps: 120, dev_bps: 250, vol_bps: 150, edge_bps: 110, trader_trades: 20, trader_toxic: 15, away: false })).1;
+        assert_eq!(fee_bps(w.score(ordinary)), BASE_FEE_BPS);
+        assert!(fee_bps(w.score(arb)) > 100);
+    }
+
+    #[test]
+    fn learning_moves_a_pattern_toward_its_label() {
         let mut w = Weights::default();
-        assert_eq!(fee_bps(w.score(toxic)), BASE_FEE_BPS, "a new pool starts trusting");
-        for _ in 0..40 {
-            w.learn(toxic, 1);
-            w.learn(benign, -1);
+        let h2 = forward(encode(&Inputs { size_bps: 40, dev_bps: 10, vol_bps: 10, trader_trades: 5, away: true, ..Default::default() })).1;
+        let before = w.score(h2);
+        for _ in 0..400 {
+            w.learn(h2, 1);
         }
-        assert!(w.score(toxic) >= MARGIN && w.score(benign) <= -MARGIN);
-        assert!(fee_bps(w.score(toxic)) > BASE_FEE_BPS);
-        assert_eq!(fee_bps(w.score(benign)), BASE_FEE_BPS);
+        assert!(w.score(h2) >= MARGIN && w.score(h2) > before);
     }
 
     #[test]
     fn weights_and_fee_stay_bounded() {
         let mut w = Weights::default();
-        let h = u64::MAX;
         for _ in 0..10_000 {
-            w.learn(h, 1);
+            w.learn(u32::MAX, 1);
         }
         assert!(w.w.iter().all(|v| v.abs() <= CLAMP) && w.bias.abs() <= CLAMP);
         assert_eq!(fee_bps(i32::MAX), MAX_FEE_BPS);
