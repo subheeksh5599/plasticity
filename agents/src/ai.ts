@@ -5,6 +5,7 @@
 // which decides whether to trade one of them or wait, and why. Every decision, trade or wait, is
 // committed on chain before anything else happens: a small transaction from the agent's account
 // whose memo is the SHA-256 of the full decision record (what the model saw and what it said).
+// Each record also carries the SHA-256 of the record before it (src/ledger.ts), so the feed is one chain.
 // Soroban calls cannot carry a memo, so the commit is its own transaction, sent first. Anyone can
 // hash the record shown on the site and compare it with that memo.
 //
@@ -17,6 +18,7 @@
 //      AI_PORT (default 8784; read-only HTTP feed for the site).
 import { Keypair, Memo, Operation, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
+import { nextPrev } from "./ledger.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -188,9 +190,10 @@ async function turn(cycle: number) {
   const answer = await askModel(user);
   const pick = answer.action === "trade" ? options.find((o) => o.n === answer.option) : undefined;
   const decision = answer.action === "trade" && pick ? `trade ${pick.n}` : "wait";
-  // the record the memo commits to: everything the model saw and what it said
+  // the record the memo commits to: everything the model saw and what it said, chained to the
+  // record before it (prev), so a record dropped or rewritten in the feed breaks the chain
   const raw = JSON.stringify({
-    v: 1, t: new Date().toISOString(), cycle, agent: ME, model: MODEL, pool: deployment.pool,
+    v: 2, prev: nextPrev(entries), t: new Date().toISOString(), cycle, agent: ME, model: MODEL, pool: deployment.pool,
     market, options: opts, record: { trades: mine.trades, settled: mine.settled, labelled_toxic: mine.labelled_toxic, pnl_vs_oracle_pusd: mine.pnl_vs_oracle_pusd },
     decision, reason: answer.reason,
   });
