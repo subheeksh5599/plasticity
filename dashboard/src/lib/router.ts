@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 export const ROUTES = {
   overview: "Overview",
+  model: "Run the model",
   trade: "Trade",
   trades: "Trades",
   network: "Network",

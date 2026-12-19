@@ -56,13 +56,21 @@ export const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 const READER = Keypair.random().publicKey();
 
 export async function read<T>(method: string, ...args: xdr.ScVal[]): Promise<T> {
+  return (await readAt<T>(method, ...args)).result;
+}
+
+/** A read by simulation, with the ledger the RPC node ran it against and the raw result. */
+export async function readAt<T>(method: string, ...args: xdr.ScVal[]): Promise<{ result: T; ledger: number; rawXdr: string; cpu: number | null }> {
   const tx = new TransactionBuilder(new Account(READER, "0"), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(deployment.pool).call(method, ...args))
     .setTimeout(30)
     .build();
   const sim = await withRetry(() => server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) throw new ChainError(sim.error);
-  return scValToNative(sim.result!.retval) as T;
+  const ok = sim as rpc.Api.SimulateTransactionSuccessResponse;
+  let cpu: number | null = null;
+  try { cpu = Number(ok.transactionData.build().resources().instructions()); } catch { /* older RPC shape */ }
+  return { result: scValToNative(ok.result!.retval) as T, ledger: ok.latestLedger, rawXdr: ok.result!.retval.toXDR("base64"), cpu };
 }
 
 export type Sent<T> = { hash: string; result: T; ledger: number };
@@ -122,7 +130,7 @@ export const latestLedger = async () => (await withRetry(() => server.getLatestL
 
 export type SwapEvent = {
   id: number; trader: string; n: number; a_in: boolean; amount_in: bigint; amount_out: bigint;
-  fee_bps: number; score: number; x: bigint; hidden: bigint; ledger: number; tx: string; at: string;
+  fee_bps: number; score: number; x: bigint; hidden: bigint; h2: number; ledger: number; tx: string; at: string;
 };
 export type SettleEvent = {
   id: number; trader: string; n: number; pool_pnl: bigint; label: number; learned: boolean; bias: number;
@@ -147,7 +155,7 @@ export async function poolEvents(cursor: string | null) {
       if (t[0] === "swap") {
         swaps.push({
           ...base, a_in: Boolean(v.a_in), amount_in: BigInt(v.amount_in as bigint), amount_out: BigInt(v.amount_out as bigint),
-          fee_bps: Number(v.fee_bps), score: Number(v.score), x: BigInt((v.x as bigint) ?? 0n), hidden: BigInt(v.hidden as bigint),
+          fee_bps: Number(v.fee_bps), score: Number(v.score), x: BigInt((v.x as bigint) ?? 0n), hidden: BigInt(v.hidden as bigint), h2: Number(v.h2 ?? 0),
         });
       } else if (t[0] === "settle") {
         settles.push({
@@ -165,11 +173,13 @@ export async function poolEvents(cursor: string | null) {
 // ----- pool types ----------------------------------------------------------------------------
 
 export type Quote = {
-  amount_out: bigint; fee_bps: number; score: number; x: bigint; hidden: bigint;
+  amount_out: bigint; fee_bps: number; score: number; x: bigint; hidden: bigint; h2: number;
   size_bps: number; dev_bps: number; vol_bps: number; edge_bps: number; trader_trades: number; trader_toxic: number; away: boolean;
 };
 export type Config = { settle_ledgers: number; max_price_age: bigint; vol_window: number; oracle_decimals: number };
 export type NetState = { w: number[]; bias: number; steps: number };
+export type Inference = { x: bigint; h1: bigint; h2: number; score: number; fee_bps: number; steps: number };
+export type ModelInfo = { n_in: number; h1: number; h2: number; frozen_sha256: string; steps: number };
 export type TradeRef = { id: bigint; trader: string; n: number };
 export type Settlement = { id: bigint; pool_pnl: bigint; label: number; learned: boolean; bias: number };
 

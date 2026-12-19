@@ -8,7 +8,7 @@ import { StepLines } from "@/kit/charts/step-lines";
 import { Widget, WidgetHeader, WidgetValue } from "@/kit/widgets/widget";
 import { fmt } from "@/lib/chain";
 import { deployment, txUrl } from "@/lib/deployment";
-import { BIAS0, CLAMP, FIELDS, HIDDEN, MARGIN, N_IN, SEED, STEP } from "@/lib/net";
+import { BIAS0, CLAMP, FIELDS, H1, H2, MARGIN, N_IN, STEP } from "@/lib/net";
 import { useApp } from "@/lib/store";
 
 const wConfig = { w: { label: "Weight", color: "var(--chart-1)" } } satisfies ChartConfig;
@@ -24,24 +24,24 @@ const INPUTS: [string, string][] = [
 
 export function Network() {
   const { net, settles } = useApp();
-  const w = net?.w ?? new Array(HIDDEN).fill(0);
+  const w = net?.w ?? new Array(H2).fill(0);
   const data = w.map((v, j) => ({ unit: String(j + 1), w: v }));
   const bias = [{ n: "0", bias: BIAS0 }, ...settles.filter((s) => s.learned).map((s, i) => ({ n: String(i + 1), bias: s.bias }))];
   const recent = [...settles].reverse().slice(0, 30);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Network" description="The network inside the pool: its learned output weights, read live from the contract, and every settle that taught it." />
+      <PageHeader title="Network" description="The network inside the pool: the output layer it keeps learning, read live from the contract, and every settle that taught it." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Widget><WidgetHeader title="Learning steps" /><WidgetValue value={net?.steps ?? 0} caption={`${settles.length} settles so far`} /></Widget>
-        <Widget><WidgetHeader title="Bias" /><WidgetValue value={net?.bias ?? BIAS0} caption={`starts at ${BIAS0}`} /></Widget>
+        <Widget><WidgetHeader title="Bias" /><WidgetValue value={net?.bias ?? BIAS0} caption={`started at ${BIAS0} from training`} /></Widget>
         <Widget><WidgetHeader title="Weight range" /><WidgetValue value={`${Math.min(...w)} to ${Math.max(...w)}`} caption={`clamped to ±${CLAMP}`} /></Widget>
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Widget>
-          <WidgetHeader title="Output weights, one per hidden unit" />
+          <WidgetHeader title="Learned output weights, one per layer-2 unit" />
           <div className="px-5">
             <ChartContainer config={wConfig} className="aspect-auto h-64 w-full">
               <BarChart data={data} margin={{ top: 8, left: 0, right: 8, bottom: 0 }}>
@@ -78,11 +78,12 @@ export function Network() {
             </Table>
           </div>
           <ul className="flex flex-col gap-2 text-muted-foreground">
-            <li><span className="font-medium text-foreground">Hidden layer.</span> {HIDDEN} fixed units, each a ±1 projection of the inputs generated from seed 0x{SEED.toString(16).toUpperCase()}. A unit is on when the projection is at least zero.</li>
-            <li><span className="font-medium text-foreground">Score.</span> The bias plus each weight whose unit is on, minus each weight whose unit is off.</li>
+            <li><span className="font-medium text-foreground">Hidden layer 1.</span> {H1} units over the input bits. Each weight is −1, 0 or +1, trained offline on real testnet trades and compiled into the contract. A unit fires when its weighted sum plus its bias is at least zero.</li>
+            <li><span className="font-medium text-foreground">Hidden layer 2.</span> {H2} units over layer 1, trained and frozen the same way.</li>
+            <li><span className="font-medium text-foreground">Score.</span> The output bias plus each learned weight whose layer-2 unit fired, minus each one that didn’t.</li>
             <li><span className="font-medium text-foreground">Fee.</span> 30 bps plus half of any positive score, capped at 1,000 bps.</li>
             <li><span className="font-medium text-foreground">Label.</span> After {useApp.getState().config?.settle_ledgers ?? 60} ledgers anyone can settle a trade. If the pool lost on it at Reflector's price then, it is toxic (+1), otherwise benign (−1).</li>
-            <li><span className="font-medium text-foreground">Learning.</span> If the label times the score is under {MARGIN}, every weight moves by {STEP}: toward the label for units the trade lit, away from it for the rest. The bias moves {STEP} toward the label.</li>
+            <li><span className="font-medium text-foreground">Learning.</span> If the label times the score is under {MARGIN}, every output weight moves by {STEP}: toward the label for layer-2 units that fired, away from it for the rest. The bias moves {STEP} toward the label.</li>
             <li><span className="font-medium text-foreground">Integers only.</span> Soroban has no floating point; the contract, the spec and this page's copy agree bit for bit.</li>
           </ul>
         </div>

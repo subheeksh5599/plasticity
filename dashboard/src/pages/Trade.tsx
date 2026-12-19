@@ -8,7 +8,7 @@ import { PageHeader } from "@/kit/ui-patterns/page-header";
 import { Segmented } from "@/kit/ui-patterns/segmented";
 import { StatusBadge } from "@/kit/ui-patterns/status-badge";
 import { Widget, WidgetHeader } from "@/kit/widgets/widget";
-import { HiddenLayer } from "@/components/hidden-layer";
+import { NetworkDiagram } from "@/components/network-diagram";
 import { TradesTable } from "@/components/trades-table";
 import {
   addTrustline, addr, fmt, friendbot, i128, invoke, read, u32, PRICE_ONE, UNIT,
@@ -172,8 +172,16 @@ export function Trade() {
             <Input_ label="Score → fee" value={quote ? `${quote.score} → ${quote.fee_bps} bps` : "—"} />
           </dl>
           <div className="flex flex-col gap-2">
-            <HiddenLayer h={quote?.hidden ?? null} w={useApp.getState().net?.w} />
-            <p className="text-xs text-muted-foreground">The 64 hidden units this trade lights. Lime units push the fee up, amber ones down; the brighter a unit, the more it has learned.</p>
+            <NetworkDiagram
+              x={quote ? BigInt(quote.x) : null}
+              h1={quote ? BigInt(quote.hidden) : null}
+              h2={quote ? Number(quote.h2) : null}
+              w={useApp.getState().net?.w}
+              bias={useApp.getState().net?.bias}
+              score={quote ? Number(quote.score) : null}
+              fee={quote ? Number(quote.fee_bps) : null}
+            />
+            <p className="text-xs text-muted-foreground">Computed by the pool contract for this exact trade, by simulation, before you sign. The swap runs the same network again on-chain and charges this fee.</p>
           </div>
         </div>
       </Widget>
