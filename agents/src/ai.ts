@@ -240,7 +240,8 @@ async function turn(cycle: number) {
 const chatHits = new Map<string, number[]>();
 let chatDay = { day: "", n: 0 };
 const CHAT_DAILY = Number(process.env.XORK_DAILY_CAP ?? 600);
-const XORK_MODELS = (process.env.XORK_MODELS ?? `${MODEL},openai/gpt-oss-20b`).split(",");
+// the smaller model first: a visitor waiting on a chat reply needs speed; the larger one is the fallback
+const XORK_MODELS = (process.env.XORK_MODELS ?? `openai/gpt-oss-20b,${MODEL}`).split(",");
 function chatLimited(ip: string) {
   const now = Date.now();
   const h = (chatHits.get(ip) ?? []).filter((t) => now - t < 60_000);
