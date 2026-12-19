@@ -6,6 +6,7 @@ export const ROUTES = {
   ask: "Talk to Xork",
   agent: "AI trader",
   trade: "Trade",
+  earn: "Provide liquidity",
   trades: "Trades",
   network: "Network",
   runs: "Testnet runs",

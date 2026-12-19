@@ -55,7 +55,7 @@ export function Overview() {
       </Widget>
 
       <Widget>
-        <WidgetHeader title="For the people whose money is in the pool" />
+        <WidgetHeader title="For the people whose money is in the pool" action={<a className="text-sm text-primary hover:underline" href={href("earn")}>Become one →</a>} />
         <div className="grid grid-cols-1 gap-4 px-5 sm:grid-cols-3">
           <div className="flex flex-col gap-1">
             <span className="text-sm text-muted-foreground">Informed traders took</span>

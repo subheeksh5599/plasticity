@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, BotIcon, ArrowLeftRightIcon, CpuIcon, BrainCircuitIcon, FlaskConicalIcon, LayoutDashboardIcon, ListIcon, MessageSquareTextIcon, ShieldCheckIcon } from "lucide-react";
+import { ArrowLeftIcon, BotIcon, PiggyBankIcon, ArrowLeftRightIcon, CpuIcon, BrainCircuitIcon, FlaskConicalIcon, LayoutDashboardIcon, ListIcon, MessageSquareTextIcon, ShieldCheckIcon } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
@@ -11,6 +11,7 @@ const ICONS: Record<Route, React.ComponentType> = {
   ask: MessageSquareTextIcon,
   agent: BotIcon,
   trade: ArrowLeftRightIcon,
+  earn: PiggyBankIcon,
   trades: ListIcon,
   network: BrainCircuitIcon,
   runs: FlaskConicalIcon,
