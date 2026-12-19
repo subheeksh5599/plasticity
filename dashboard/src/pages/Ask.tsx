@@ -87,26 +87,37 @@ export function Ask() {
       const ids = history(asked);
       let n = 0;
       if (CHAT && oneCall) {
-        // the whole answer from one reply() call, then every token re-checked in the browser
-        // reply() writes up to 16 tokens a call; reason 2 means "call again with the longer history"
-        let r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s(ids), u32(CTX));
-        const toks = r.result.tokens.map(Number);
-        for (let calls = 1; Number(r.result.reason) === 2 && calls < 6; calls++) {
-          r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s([...ids, ...toks]), u32(CTX));
-          toks.push(...r.result.tokens.map(Number));
-        }
-        for (const token of toks) {
-          const local = model.next(ids);
-          const e: StepEv = { step: n, token, logit: local.logit, text: tokenText(token), historyLen: ids.length, ledger: r.ledger, cpu: r.cpu, raw: r.rawXdr, agrees: token === local.token, args: [...ids] };
-          setEv(e); setSteps((st) => [...st, e]);
-          if (isTool(token) && !liveAsked.current) {
-            liveAsked.current = true;
-            readFrom<Live>(CHAT, "live").then((x) => setLive(x.result)).catch(() => { liveAsked.current = false; });
+        // reply() writes up to 16 words a call; reason 2 means "call again with the longer history".
+        // A call's cost grows with the history, so when one runs out of the simulation budget the
+        // page halves the words per call and asks again, down to one word a call.
+        let per = 16;
+        let reason = 2;
+        for (let calls = 0; reason === 2 && ids.length < CTX && calls < 60; calls++) {
+          if (stop.current) { update((t) => ({ ...t, done: "stopped" })); return; }
+          let r: { result: { tokens: number[]; reason: number }; ledger: number; rawXdr: string; cpu: number | null };
+          try {
+            r = await readFrom<{ tokens: number[]; reason: number }>(CHAT, "reply", u32s(ids), u32(per));
+          } catch (e) {
+            if (/Budget|ExceededLimit/i.test((e as Error).message) && per > 1) { per = Math.max(1, per >> 1); continue; }
+            throw e;
           }
-          ids.push(token); n++;
-          update((t) => ({ ...t, tokens: [...t.tokens, token] }));
+          reason = Number(r.result.reason);
+          const toks = r.result.tokens.map(Number);
+          if (toks.length === 0) break;
+          for (const token of toks) {
+            // every word re-checked in the browser from the published weights
+            const local = model.next(ids);
+            const e: StepEv = { step: n, token, logit: local.logit, text: tokenText(token), historyLen: ids.length, ledger: r.ledger, cpu: r.cpu, raw: r.rawXdr, agrees: token === local.token, args: [...ids] };
+            setEv(e); setSteps((st) => [...st, e]);
+            if (isTool(token) && !liveAsked.current) {
+              liveAsked.current = true;
+              readFrom<Live>(CHAT, "live").then((x) => setLive(x.result)).catch(() => { liveAsked.current = false; });
+            }
+            ids.push(token); n++;
+            update((t) => ({ ...t, tokens: [...t.tokens, token] }));
+          }
         }
-        update((t) => ({ ...t, done: ["end of answer", "context full", "max tokens"][Number(r.result.reason)] ?? "end of answer" }));
+        update((t) => ({ ...t, done: ["end of answer", "context full", "max tokens"][reason] ?? "end of answer" }));
         return;
       }
       for (;;) {
@@ -131,8 +142,14 @@ export function Ask() {
         update((t) => ({ ...t, tokens: [...t.tokens, token] }));
       }
     } catch (e) {
-      setErr((e as Error).message);
-      update((t) => ({ ...t, done: "error" }));
+      // the contract could not answer this time (RPC or budget): the agent answers instead, and the
+      // turn says so, so the conversation never stops at an error
+      console.warn("on-chain half failed:", (e as Error).message);
+      setTurns((ts) => {
+        const list = ts.map((t, i) => (i === ts.length - 1 ? { ...t, tokens: [], done: "agent", agent: { pending: true } } : t));
+        void askAgent(list.length - 1, list);
+        return list;
+      });
     } finally {
       setBusy(false);
       setQ("");
