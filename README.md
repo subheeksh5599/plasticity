@@ -332,7 +332,7 @@ agents/src/            run.ts (agents + keeper), ai.ts (AI trader), audit.ts, ve
 dashboard/             the console: React, reads the pool from Stellar testnet, run the model,
                        trade from a passkey wallet (Smart Account Kit)
 relay/                 fee-sponsor relay for passkey wallets: pool calls and wallet creation only
-site/                  the hosted site: landing at /, console build at /dashboard/
+site/                  the hosted site: a one-file landing at /, console build at /dashboard/
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
@@ -363,4 +363,4 @@ the agents and the console, builds the console, and fails if the Wasm reaches th
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The site's fonts are Geist, Geist Mono, Archivo and Sora, all under the SIL Open Font License 1.1; their licences ship beside them in `site/assets/fonts/`.
+MIT. See [LICENSE](LICENSE). The site's fonts are Geist, Geist Mono and Archivo, all under the SIL Open Font License 1.1; their licences ship beside them in `site/assets/fonts/`.
