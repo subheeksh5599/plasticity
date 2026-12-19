@@ -29,7 +29,7 @@ pub const TOOL_ORACLE: u32 = 5;
 pub const TOOL_TRADES: u32 = 6;
 pub const TOOL_STEPS: u32 = 7;
 
-const LUT: [i64; 32] = {
+const LUT: [i32; 32] = {
     // floor(65536 * 2^(-d/2)), written out so the contract carries no float maths.
     [65536, 46340, 32768, 23170, 16384, 11585, 8192, 5792, 4096, 2896, 2048, 1448, 1024, 724, 512, 362,
      256, 181, 128, 90, 64, 45, 32, 22, 16, 11, 8, 5, 4, 2, 2, 1]
@@ -37,7 +37,8 @@ const LUT: [i64; 32] = {
 
 static BLOB: &[u8] = include_bytes!("weights.bin");
 
-// Offsets into BLOB: int8 matrices (row-major [in][out]) in this order, then int32 LE biases.
+// Offsets into BLOB: int8 embeddings [token][D] and [position][D], int8 projections stored
+// [out][in], in this order, then int32 LE biases.
 const E: usize = 0;
 const P: usize = E + VOCAB * D;
 const fn lw(l: usize) -> usize { P + CTX * D + l * (4 * D * D + 2 * D * FF) }
@@ -66,19 +67,17 @@ fn b32(off: usize) -> i32 {
     i32::from_le_bytes([BLOB[off], BLOB[off + 1], BLOB[off + 2], BLOB[off + 3]])
 }
 
-/// y = x @ W + b for an int8 matrix at `w` with `n_in` rows and `N` columns.
+/// y = x @ W + b. The matrix at `w` is stored one output row at a time ([out][in]), so each
+/// output is one contiguous dot product.
 fn matvec<const N: usize>(x: &[i32], w: usize, b: usize, out: &mut [i32; N]) {
-    for j in 0..N {
-        out[j] = b32(b + 4 * j);
-    }
-    for (i, &xi) in x.iter().enumerate() {
-        if xi == 0 {
-            continue;
+    let n_in = x.len();
+    for (j, o) in out.iter_mut().enumerate() {
+        let row = &BLOB[w + j * n_in..w + (j + 1) * n_in];
+        let mut acc = b32(b + 4 * j);
+        for (xi, wi) in x.iter().zip(row) {
+            acc += xi * (*wi as i8 as i32);
         }
-        let row = w + i * N;
-        for j in 0..N {
-            out[j] += xi * w8(row + j);
-        }
+        *o = acc;
     }
 }
 
@@ -160,22 +159,26 @@ impl Engine {
             matvec(&x, w + WQ, b + BQ, &mut q);
             shift_to_127(&mut q);
             let mut z = [0i32; D];
-            let mut s = [0i64; CTX];
+            let mut s = [0i32; CTX];
             for h in 0..H {
                 let o = h * HD;
-                let mut m = i64::MIN;
+                let qh = &q[o..o + HD];
+                let mut m = i32::MIN;
                 for j in 0..=i {
-                    let mut dot: i64 = 0;
-                    for c in o..o + HD {
-                        dot += (q[c] * self.k[l][j][c] as i32) as i64;
+                    // |q|, |k| <= 127 over 24 dims: at most 387,096, fits i32
+                    let kh = &self.k[l][j][o..o + HD];
+                    let mut dot = 0i32;
+                    for (a, b) in qh.iter().zip(kh) {
+                        dot += a * (*b as i32);
                     }
                     s[j] = dot;
                     if dot > m {
                         m = dot;
                     }
                 }
-                let mut den: i64 = 0;
-                let mut num = [0i64; HD];
+                // weights <= 65,536 and |v| <= 127 over at most 80 keys: under 2^31
+                let mut den = 0i32;
+                let mut num = [0i32; HD];
                 for j in 0..=i {
                     let d = (m - s[j]) >> ASH;
                     if d >= 32 {
@@ -183,12 +186,13 @@ impl Engine {
                     }
                     let wt = LUT[d as usize];
                     den += wt;
-                    for c in 0..HD {
-                        num[c] += wt * self.v[l][j][o + c] as i64;
+                    let vh = &self.v[l][j][o..o + HD];
+                    for (n, v) in num.iter_mut().zip(vh) {
+                        *n += wt * (*v as i32);
                     }
                 }
                 for c in 0..HD {
-                    z[o + c] = num[c].div_euclid(den) as i32;
+                    z[o + c] = num[c].div_euclid(den);
                 }
             }
             let mut a = [0i32; D];
@@ -225,9 +229,10 @@ impl Engine {
     pub fn predict(&self) -> (u32, i32) {
         let mut best = (0u32, i32::MIN);
         for t in 0..VOCAB {
+            let row = &BLOB[HEAD + t * D..HEAD + (t + 1) * D];
             let mut acc = b32(BHEAD + 4 * t);
-            for c in 0..D {
-                acc += self.last[c] * w8(HEAD + c * VOCAB + t);
+            for (x, w) in self.last.iter().zip(row) {
+                acc += x * (*w as i8 as i32);
             }
             if acc > best.1 {
                 best = (t as u32, acc);

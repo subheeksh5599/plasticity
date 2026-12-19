@@ -21,7 +21,9 @@ def load(path):
     W, o = {}, 0
     for name, i, j in M.SHAPES:
         i, j = i or T.VOCAB, j or T.VOCAB
-        W[name] = np.frombuffer(b, dtype=np.int8, count=i * j, offset=o).astype(np.int64).reshape(i, j); o += i * j
+        a = np.frombuffer(b, dtype=np.int8, count=i * j, offset=o).astype(np.int64)
+        W[name] = a.reshape(i, j) if name in ("E", "P") else a.reshape(j, i).T  # projections stored [out][in]
+        o += i * j
     for name, n in M.BIASES:
         n = n or T.VOCAB
         W[name] = np.array(struct.unpack_from(f"<{n}i", b, o), dtype=np.int64); o += 4 * n

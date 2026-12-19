@@ -21,3 +21,7 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# The chatbot's forward pass is all inner loops: speed matters more than bytes there.
+[profile.release.package.plasticity-chat-model]
+opt-level = 3
