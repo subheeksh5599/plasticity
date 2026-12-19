@@ -25,7 +25,7 @@ for (;;) {
     const v = scValToNative(e.value) as Record<string, unknown>;
     const key = `${t[2]}:${v.n}`;
     if (t[0] === "swap") swaps.set(key, { id: Number(t[1]), trader: String(t[2]), ledger: e.ledger, tx: e.txHash, ...v });
-    if (t[0] === "settle") settles.set(key, v);
+    if (t[0] === "settle") settles.set(key, { ...v, ledger: e.ledger });
   }
   if (page.events.length < 200) break;
   cursor = page.cursor;
@@ -35,11 +35,11 @@ const rows = [...swaps.entries()].map(([k, s]) => {
   const st = settles.get(k);
   return {
     pool: dep.pool, id: s.id, ledger: s.ledger, tx: s.tx,
-    role: roleOf.get(String(s.trader)) ?? "visitor",
+    trader: String(s.trader), role: roleOf.get(String(s.trader)) ?? "visitor",
     a_in: Boolean(s.a_in), amount_in: String(s.amount_in), amount_out: String(s.amount_out),
     fee_bps: Number(s.fee_bps), score: Number(s.score),
     x: s.x === undefined ? null : String(s.x), hidden: String(s.hidden),
-    label: st ? Number(st.label) : null, pool_pnl: st ? String(st.pool_pnl) : null,
+    label: st ? Number(st.label) : null, pool_pnl: st ? String(st.pool_pnl) : null, settle_ledger: st ? Number(st.ledger) : null,
   };
 });
 console.log(JSON.stringify(rows));
