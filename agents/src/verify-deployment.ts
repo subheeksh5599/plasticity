@@ -32,6 +32,9 @@ if (process.argv.includes("--local")) {
   if (!existsSync(local)) {
     checks.push({ name: "local build = deployed Wasm", expected: onChainSha, actual: "no local build: run `stellar contract build --package plasticity-pool`", pass: false });
   } else {
+    // Soroban builds are not byte-reproducible across toolchains yet: the same source built with a
+    // different rustc or stellar-cli gives the same size and a different hash. A mismatch here means
+    // "built differently", not necessarily "different source"; build with the deployer's toolchain.
     check("local build sha256 = deployed Wasm sha256", onChainSha, sha256(readFileSync(local)));
   }
 }
