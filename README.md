@@ -327,6 +327,7 @@ arbitrage trades were toxic, against 93 of 654 noise trades.
 | `run_model`, simulated on testnet | about 809,500 instructions, read by the console on every run |
 | Settle, learning included | 401,892 in the test host |
 | Swap on testnet, pool 6 (one hidden layer) | 2.73M declared, 0.032 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/df8067a7e32ebdace3c102e18c3f3813c31988e73c18b16c04e6d831f47b0078)) |
+| Chatbot `next_token`, longest answer's last word / full 80-token context | 362M / 390M, metered as Wasm in CI ([docs/CHAT.md](docs/CHAT.md#cost)) |
 | Limit per transaction | 400,000,000 instructions |
 | Wasm | 29,953 of 131,072 bytes |
 

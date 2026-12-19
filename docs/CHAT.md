@@ -60,6 +60,23 @@ come from the pool, as it is now.
 | The console's tokenizer and network copy match the spec | `dashboard/test/chat.test.ts` |
 | The deployed contract's code and weights hash are this checkout's | `npm run verify-deployment` |
 
+## Cost
+
+Measured in CI with the built Wasm in Soroban's metered VM (`wasm_fits_the_instruction_limit`).
+Reads run by simulation, so a visitor pays nothing.
+
+| Call | CPU instructions |
+|---|---|
+| `next_token` on a 26-token question | 108M |
+| `next_token` for the last word of the longest answer (75 tokens) | 362M |
+| `next_token` on a full 80-token context | 390M of the 400M limit |
+| `reply`, 16 tokens after a question | 266M |
+| Wasm | 84,978 of 131,072 bytes |
+
+Getting there took three changes: projections stored one output row at a time so each output is
+one contiguous dot product, the feed-forward down projection visits only non-zero inputs (about
+70% are zero after the ReLU), and the model crate builds at `opt-level = 3`.
+
 ## Limits, plainly
 
 - **37 topics.** It was trained on 357 ways of asking about Plasticity and answers those. Anything else gets
