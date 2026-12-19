@@ -34,7 +34,7 @@ Put the judgement inside the pool and let the market teach it.
 ## Demo (testnet, all real)
 
 1. **Five agents trade a live pool, and so can you.** The console at plasticity-alpha.vercel.app reads the pool from the chain; its trade page gives any visitor a funded testnet wallet in one click. Three noise traders, one arbitrage agent working against Reflector's price, and a keeper that settles. Every swap and settle has an explorer link.
-2. **The fee moves.** A new pool charges everyone 30 bps. As settles come in, the fee on trades that turn out toxic rises, and the arbitrage agent starts skipping trades the fee makes unprofitable.
+2. **The fee moves.** A new pool starts from the trained network: ordinary trades pay 30 bps, arbitrage-shaped ones more from the first swap. As settles come in, the output layer keeps adjusting, and the arbitrage agent starts skipping trades the fee makes unprofitable.
 3. **Audit.** `npm run audit` replays every event with a separate implementation and matches the contract's weights exactly.
 4. **Refusals.** `npm run verify` triggers each refusal on the live contract.
 5. **Run the model.** On the console's Model page, pick "Arbitrage", then "Ordinary trade": the live contract computes all three layers and the fee for each, and the page's own copy agrees bit for bit. Record one run on-chain and open the transaction.
