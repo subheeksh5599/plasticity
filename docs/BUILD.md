@@ -115,6 +115,12 @@ cd relay && npm ci && npm run typecheck
 scripts/relay-to-vps.sh     # builds, ships to the server under pm2, HTTPS through Caddy
 ```
 
+The relay guards the sponsor account the way onchAIn guards its demo wallet: per-IP and daily
+caps on both routes (`RELAY_DAILY_CAP`, `RELAY_FAUCET_DAILY_CAP`), one faucet drip per wallet per
+day, browser requests only from `ALLOWED_ORIGINS`, `RELAY_PAUSED=1` to turn the POST routes off
+without a redeploy, and one sponsor transaction at a time so concurrent requests never race on
+its sequence number. `cd relay && npm test` covers all of it.
+
 The relay's account is a testnet key (`plas-relay`, funded from friendbot); the PUSD issuer key
 lets the faucet mint. Both stay on the server in a 0600 file.
 

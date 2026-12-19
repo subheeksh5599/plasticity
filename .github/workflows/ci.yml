@@ -70,5 +70,7 @@ jobs:
           cache: npm
           cache-dependency-path: relay/package-lock.json
       - run: npm ci
+      - name: Sponsor-wallet guards (rate limits, pause switch, origin check, tx lock)
+        run: npm test
       - name: Type check and build
         run: npm run typecheck && npm run build
