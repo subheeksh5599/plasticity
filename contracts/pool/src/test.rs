@@ -393,6 +393,6 @@ fn run_model_changes_nothing_and_records_an_event() {
     assert_eq!(w.pool.reserves(), res_before);
     assert_eq!(w.pool.trades(), 0);
     let m = w.pool.model();
-    assert_eq!((m.n_in, m.h1, m.h2), (61, 64, 32));
+    assert_eq!((m.n_in, m.h1, m.h2), (64, 64, 32));
     assert_eq!(m.frozen_sha256, soroban_sdk::String::from_str(&w.env, plasticity_net::FROZEN_SHA256));
 }

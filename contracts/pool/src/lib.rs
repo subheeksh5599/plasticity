@@ -13,7 +13,7 @@
 //! `settle`, and only from a label the contract computes itself.
 #![no_std]
 
-use plasticity_net::{encode, fee_bps, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN};
+use plasticity_net::{encode, fee_bps, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN, X_MASK};
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env,
     Symbol, Vec,
@@ -123,7 +123,7 @@ pub struct Quote {
     pub amount_out: i128,
     pub fee_bps: u32,
     pub score: i32,
-    /// The 61 encoded input bits the network saw.
+    /// The 64 encoded input bits the network saw.
     pub x: u64,
     pub hidden: u64,
     pub h2: u32,
@@ -140,7 +140,7 @@ pub struct Quote {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Inference {
-    /// The 61 input bits.
+    /// The 64 input bits.
     pub x: u64,
     /// Layer 1, 64 units.
     pub h1: u64,
@@ -638,7 +638,7 @@ impl Pool {
 
     /// Run the network on raw input bits.
     pub fn infer(env: Env, caller: Address, x: u64) -> Inference {
-        let x = x & ((1u64 << N_IN) - 1);
+        let x = x & X_MASK;
         let (h1, h2) = forward(x);
         let score = load_net(&env).score(h2);
         let fee = fee_bps(score);

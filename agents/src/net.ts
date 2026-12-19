@@ -2,10 +2,13 @@
 // and the console. test/net.test.ts checks it against the spec's golden vectors bit for bit.
 import weights from "../../experiments/weights.json" with { type: "json" };
 
-export const H1 = 64, H2 = 32, MARGIN = 60, STEP = 1, CLAMP = 2000, BASE = 30, MAX = 1000, N_IN = 61;
+export const H1 = 64, H2 = 32, MARGIN = 60, STEP = 1, CLAMP = 2000, BASE = 30, MAX = 1000, N_IN = 64;
 export const FIELDS: [string, number][] = [
-  ["size_bps", 14], ["dev_bps", 12], ["vol_bps", 12], ["edge_bps", 12], ["trader_trades", 5], ["trader_toxic", 4],
+  ["size_bps", 14], ["dev_bps", 12], ["vol_bps", 12], ["edge_bps", 12], ["trader_trades", 5],
 ];
+/** The trader's toxic rate (100 * toxic / trades) on linear thresholds. */
+export const RATE_THRESHOLDS = [20, 30, 40, 50, 60, 70, 80];
+export const toxicPct = (trades: number, toxic: number) => (trades > 0 ? Math.floor((Math.min(toxic, trades) * 100) / trades) : 0);
 
 export const L1_POS = weights.l1_pos.map(BigInt), L1_NEG = weights.l1_neg.map(BigInt), L1_BIAS: number[] = weights.l1_bias;
 export const L2_POS = weights.l2_pos.map(BigInt), L2_NEG = weights.l2_neg.map(BigInt), L2_BIAS: number[] = weights.l2_bias;
@@ -22,6 +25,9 @@ export function encode(t: Record<string, number | boolean>): bigint {
     for (let k = 0; k < bits; k++) if (v >= 2 ** k) x |= 1n << (at + BigInt(k));
     at += BigInt(bits);
   }
+  const trades = Number(t.trader_trades), pct = toxicPct(trades, Number(t.trader_toxic));
+  RATE_THRESHOLDS.forEach((th, k) => { if (trades > 0 && pct >= th) x |= 1n << (at + BigInt(k)); });
+  at += BigInt(RATE_THRESHOLDS.length);
   return x | ((t.away ? 2n : 1n) << at);
 }
 
