@@ -54,8 +54,20 @@ fn next_token_matches_the_spec() {
 fn replies_match_the_spec() {
     let (env, c) = setup();
     for (h, want) in golden::REPLIES {
-        let r = c.reply(&v(&env, h), &(m::CTX as u32));
-        assert_eq!(r.tokens, v(&env, want));
+        // a long answer comes in more than one call: reason 2 means "go on"
+        let mut hist: std::vec::Vec<u32> = h.to_vec();
+        let mut got: std::vec::Vec<u32> = std::vec::Vec::new();
+        loop {
+            let r = c.reply(&v(&env, &hist), &(m::CTX as u32));
+            for t in r.tokens.iter() {
+                got.push(t);
+                hist.push(t);
+            }
+            if r.reason != 2 {
+                break;
+            }
+        }
+        assert_eq!(&got[..], *want);
     }
 }
 
@@ -90,7 +102,7 @@ fn wasm_fits_the_instruction_limit() {
         println!("CHAT_WASM not set; skipping the Wasm cost check");
         return;
     };
-    let wasm = std::fs::read(&path).unwrap();
+    let wasm = std::fs::read(path).unwrap();
     let env = Env::default();
     env.cost_estimate().budget().reset_unlimited();
     let pool = env.register(TestPool, ());
@@ -100,22 +112,28 @@ fn wasm_fits_the_instruction_limit() {
     let (h, want) = golden::REPLIES.iter().max_by_key(|(h, w)| h.len() + w.len()).unwrap();
     let mut full: std::vec::Vec<u32> = h.to_vec();
     full.extend_from_slice(&want[..want.len().saturating_sub(1)]);
+    assert_eq!(c.next_token(&v(&env, &full)).token, *want.last().unwrap());
 
-    // cost against history length, to see the fixed part and the part per token
+    // the worst case: a full 80-token context (the longest answer, padded out with more tokens)
+    let mut ctx80 = full.clone();
+    while ctx80.len() < m::CTX {
+        ctx80.push(want[ctx80.len() % want.len()]);
+    }
     let mut worst = 0u64;
-    for n in [1usize, 26, 40, 55, full.len()] {
+    for n in [1usize, 26, full.len(), m::CTX] {
         env.cost_estimate().budget().reset_unlimited();
-        let ok = c.try_next_token(&v(&env, &full[..n])).is_ok();
+        let ok = c.try_next_token(&v(&env, &ctx80[..n])).is_ok();
         let cpu = env.cost_estimate().budget().cpu_instruction_cost();
-        println!("{}: next_token at {} tokens: {} CPU instructions{}", path, n, cpu, if ok { "" } else { " (over the limit)" });
+        println!("next_token at {} tokens: {} CPU instructions{}", n, cpu, if ok { "" } else { " (over the limit)" });
         worst = worst.max(if ok { cpu } else { u64::MAX });
     }
-    assert_eq!(c.next_token(&v(&env, &full)).token, *want.last().unwrap());
 
     env.cost_estimate().budget().reset_unlimited();
     let r = c.reply(&v(&env, h), &(m::CTX as u32));
     let reply_cpu = env.cost_estimate().budget().cpu_instruction_cost();
-    assert_eq!(r.tokens, v(&env, want));
-    println!("reply of {} tokens: {} CPU instructions", want.len(), reply_cpu);
+    let k = r.tokens.len() as u32;
+    assert_eq!(k as usize, MAX_REPLY.min(want.len()));
+    assert_eq!(r.tokens, v(&env, &want[..k as usize]));
+    println!("reply of {} tokens: {} CPU instructions", k, reply_cpu);
     assert!(worst < 400_000_000 && reply_cpu < 400_000_000);
 }
