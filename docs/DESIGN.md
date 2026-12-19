@@ -11,14 +11,20 @@ is settled later against the oracle price, and the settlement is the training la
  ───────────────────────────────────────────            ─────────────────────────────────────────────
  read inputs from state, the trade, the oracle          read the oracle price now
  x  = encode(inputs)            61 bits                 pool_pnl = value of what the pool got
- h  = hidden(x)                 64 bits, fixed                   − value of what it gave, at that price
- s  = score(w, h)               integer                 label = +1 (toxic) if pool_pnl < 0, else −1
- fee = fee_bps(s)               30 … 1000 bps           w, bias ← learn(w, bias, h_stored, label)
- store Trade{…, h, fee, score}; move tokens             trader's record: trades += 1, toxic += label==+1
+ h1 = layer1(x)                 64 bits, trained                 − value of what it gave, at that price
+ h2 = layer2(h1)                32 bits, trained        label = +1 (toxic) if pool_pnl < 0, else −1
+ s  = score(w, h2)              integer                 w, bias ← learn(w, bias, h2_stored, label)
+ fee = fee_bps(s)               30 … 1000 bps           trader's record: trades += 1, toxic += label==+1
+ store Trade{…, h1, h2, fee, score}; move tokens
 ```
 
-The hidden units `h` are stored with the trade, so `settle` trains on exactly what the
-network saw at swap time, even though the pool has moved since.
+Layer 2 is stored with the trade, so `settle` trains on exactly what the network saw at swap
+time, even though the pool has moved since.
+
+`run_model(caller, size_bps, dev_bps, vol_bps, edge_bps, trader_trades, trader_toxic, away)`
+and `infer(caller, x)` run the same forward pass on inputs the caller chooses, with the
+current output weights, and return every layer, the score and the fee. They write nothing but
+an `infer` event. `model()` returns the shape and the sha256 of the compiled hidden layers.
 
 ## Inputs, all read on-chain
 
@@ -41,17 +47,37 @@ own trade.
 | Layer | Shape | Values | Learns |
 |---|---|---|---|
 | Input | 61 bits | 0/1 | — |
-| Hidden | 64 units | each unit is a ±1 projection of the 61 bits, on when the sum ≥ 0 | no: fixed, generated from seed `0x504C4153` with xorshift32 |
-| Output | 64 weights + bias | `i32`, clamped to ±2000 | yes, on every settle that misses the margin |
+| Hidden 1 | 64 units | weights −1/0/+1 over the 61 bits plus an integer bias; on when the sum ≥ 0 | trained offline on contract-labelled trades, frozen in the Wasm |
+| Hidden 2 | 32 units | the same over layer 1 | trained offline, frozen |
+| Output | 32 weights + bias | `i32`, clamped to ±2000 | starts from training; then on every settle that misses the margin |
+
+### Training
+
+`agents/src/export.ts` pages a pool's events and joins each swap's input bits with the label
+its settle computed. `training/train.py` trains all three layers on pools 5 and 6 (388 labelled
+trades) with a straight-through estimator: the forward pass is the exact integer network, the
+backward pass treats the step function and the ternary rounding as identity. Hyperparameters
+were picked on a validation slice of the training data; the test set, the latest 30% of
+pool 6 by ledger, was scored once.
+
+| Held-out test, 90 trades | Accuracy | Toxic caught | Benign flagged | Avg fee toxic / benign |
+|---|---|---|---|---|
+| This network, before any on-chain learning | 91.1% | 35 / 37 | 6 / 53 | 180 / 38 bps |
+| Pool 6's single-layer network, after 300 settles | 92.2% | 32 / 37 | 2 / 53 | 69 / 32 bps |
+| Always "benign" | 58.9% | 0 / 37 | 0 / 53 | 30 / 30 bps |
+
+It is not more accurate than the smaller network after that network's 300 lessons; its gain is
+that it prices informed flow from the first trade, and much harder. The labels come from our
+own agents' trades, so what it has learned is what those traders look like; see Limitations.
 
 - **Score:** `bias + Σ (h_j ? w_j : −w_j)`.
-- **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with bias −300, so it charges the 30 bps base fee until settlements teach it otherwise.
+- **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with the trained output layer, so an ordinary trade pays the 30 bps base fee and an arbitrage-shaped one pays more from the first swap.
 - **Learning rule:** perceptron with margin. If `label · score < 60`, then every `w_j += label · (h_j ? 1 : −1)` and `bias += label`.
-- **Integers only.** Soroban has no floating point. The hidden layer is built at compile time as one `u64` mask per unit, so a unit costs one XOR, one popcount and one compare.
+- **Integers only.** Soroban has no floating point. Each hidden unit is a pair of `u64` masks (+1 weights, −1 weights) and an `i32` bias, compiled in as constants, so a unit costs two ANDs, two popcounts, an add and a compare. A swap, both layers included, measures about 810,000 instructions.
 
 `experiments/net.py` is the spec. The Rust crate (`contracts/net`) and the dashboard copy
-are tested against it bit for bit: the hidden layer, every score, fee, learning decision and
-weight over 400 steps.
+are tested against it bit for bit: both hidden layers, every score, fee, learning decision and
+weight over 400 steps, plus the hash of the compiled layers.
 
 ## Who controls what
 
