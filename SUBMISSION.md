@@ -49,6 +49,10 @@ average against 33 bps for benign ones, and the higher fees charged back 58% of 
 took from the pool, while ordinary traders mostly kept paying the base 30 bps. On real mainnet
 trades the network does not beat a guess yet, and the README says so.
 
+Anyone can be the liquidity provider it protects: the console's Provide liquidity page deposits
+from a passkey wallet, shows your share of the pool, what each trade since you joined paid you,
+and how much of that came from charging informed trades above the flat 0.30%. Withdraw any time.
+
 Plasticity is a constant-product pool on Soroban whose fee is set per trade by an integer neural
 network inside the contract (64 inputs, hidden layers of 64 and 32 units, one output). The
 network reads its inputs from the chain, not from the caller: trade size against the reserve,

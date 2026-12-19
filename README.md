@@ -37,7 +37,8 @@ Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Ste
 
 1. **[One click on the Overview](https://plasticity-alpha.vercel.app/dashboard/)** makes a passkey wallet, funds it and swaps 10 XLM; or use **[Trade](https://plasticity-alpha.vercel.app/dashboard/#/trade)** to choose the size. Either way: create a wallet with your fingerprint or face (a passkey; no seed phrase, fees paid for you, test tokens included) and swap. The network prices your trade when it lands; the page shows the fee charged next to the quote, because other traders move the pool every few seconds.
 2. **Watch it settle**: about five minutes later your trade is labelled on chain, toxic or benign, and the network learns from it. It shows on [Trades](https://plasticity-alpha.vercel.app/dashboard/#/trades) and [Network](https://plasticity-alpha.vercel.app/dashboard/#/network).
-3. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
+3. **[Provide liquidity](https://plasticity-alpha.vercel.app/dashboard/#/earn)**: deposit XLM and PUSD from the same passkey wallet, own a share of the pool, and watch what each trade pays you, next to what a flat 0.30% pool would have paid. Withdraw any time.
+4. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
 
 ## What it did on the live pool
 
