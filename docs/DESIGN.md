@@ -10,7 +10,7 @@ is settled later against the oracle price, and the settlement is the training la
  swap(trader, token_in, amount_in, min_out)            settle(trader, n)   — anyone, after settle_ledgers
  ───────────────────────────────────────────            ─────────────────────────────────────────────
  read inputs from state, the trade, the oracle          read the oracle price now
- x  = encode(inputs)            61 bits                 pool_pnl = value of what the pool got
+ x  = encode(inputs)            64 bits                 pool_pnl = value of what the pool got
  h1 = layer1(x)                 64 bits, trained                 − value of what it gave, at that price
  h2 = layer2(h1)                32 bits, trained        label = +1 (toxic) if pool_pnl < 0, else −1
  s  = score(w, h2)              integer                 w, bias ← learn(w, bias, h2_stored, label)
@@ -35,40 +35,37 @@ an `infer` event. `model()` returns the shape and the sha256 of the compiled hid
 | `vol_bps` | pool price against the last checkpoint (rolled every `vol_window` ledgers) | 12 |
 | `edge_bps` | the trader's gain against Reflector's price at swap time, before the fee (0 if the trade loses) | 12 |
 | `trader_trades` | the trader's settled trades, stored by the pool | 5 |
-| `trader_toxic` | of those, how many settled toxic | 4 |
+| `toxic_rate` | of those, the share that settled toxic, `100 · toxic / trades` | 7 (thresholds 20, 30, …, 80%) |
 | `away` | whether the trade pushes the pool price further from Reflector's | 2 (one-hot) |
 
 Each number is thermometer-encoded: bit `k` is on when the value is at least `2^k`, so the
-network sees magnitude on a log scale. Nobody types an input in. A caller controls only its
+network sees magnitude on a log scale. The toxic rate uses linear thresholds instead: it
+replaced a toxic *count* that saturated at 15, which made a busy trader toxic 40% of the time
+look the same as one toxic 75% of the time. Fourteen days of mainnet data showed it. Nobody types an input in. A caller controls only its
 own trade.
 
 ## The network
 
 | Layer | Shape | Values | Learns |
 |---|---|---|---|
-| Input | 61 bits | 0/1 | — |
-| Hidden 1 | 64 units | weights −1/0/+1 over the 61 bits plus an integer bias; on when the sum ≥ 0 | trained offline on contract-labelled trades, frozen in the Wasm |
+| Input | 64 bits | 0/1 | — |
+| Hidden 1 | 64 units | weights −1/0/+1 over the 64 bits plus an integer bias; on when the sum ≥ 0 | trained offline on contract-labelled trades, frozen in the Wasm |
 | Hidden 2 | 32 units | the same over layer 1 | trained offline, frozen |
 | Output | 32 weights + bias | `i32`, clamped to ±2000 | starts from training; then on every settle that misses the margin |
 
 ### Training
 
-`agents/src/export.ts` pages a pool's events and joins each swap's input bits with the label
-its settle computed. `training/train.py` trains all three layers on pools 5 and 6 (388 labelled
-trades) with a straight-through estimator: the forward pass is the exact integer network, the
-backward pass treats the step function and the ternary rounding as identity. Hyperparameters
-were picked on a validation slice of the training data; the test set, the latest 30% of
-pool 6 by ledger, was scored once.
+Two sources, every label by the contract's own rule (the pool's result at the oracle price
+300 s later):
 
-| Held-out test, 90 trades | Accuracy | Toxic caught | Benign flagged | Avg fee toxic / benign |
-|---|---|---|---|---|
-| This network, before any on-chain learning | 91.1% | 35 / 37 | 6 / 53 | 180 / 38 bps |
-| Pool 6's single-layer network, after 300 settles | 92.2% | 32 / 37 | 2 / 53 | 69 / 32 bps |
-| Always "benign" | 58.9% | 0 / 37 | 0 / 53 | 30 / 30 bps |
+- **Mainnet:** 14 days of Stellar's XLM/USDC constant-product pool, 18,277 trades of $1 or more. `training/mainnet/featurize.py` computes each trade's inputs exactly as `evaluate()` would, from the pool's reserves before the trade and a Reflector-style 5-minute price.
+- **Testnet:** pools 5–7, from their events, re-encoded with replayed trader records (`training/testnet_rows.py`).
 
-It is not more accurate than the smaller network after that network's 300 lessons; its gain is
-that it prices informed flow from the first trade, and much harder. The labels come from our
-own agents' trades, so what it has learned is what those traders look like; see Limitations.
+`training/train.py` trains all three layers with a straight-through estimator (the forward pass
+is the exact integer network). Settings were picked on a validation slice; the held-out tests,
+mainnet's last 4 days and the newest 30% of pool 7, were scored once. On testnet the network is
+right 92.2% of the time (majority 62.2%). On mainnet it is right 58.2% against a 57.9% majority:
+**no edge on real flow yet.** The full table and the reasons are in [EVIDENCE](EVIDENCE.md).
 
 - **Score:** `bias + Σ (h_j ? w_j : −w_j)`.
 - **Fee:** `min(1000, 30 + max(0, score) / 2)` bps. A new pool starts with the trained output layer, so an ordinary trade pays the 30 bps base fee and an arbitrage-shaped one pays more from the first swap.
