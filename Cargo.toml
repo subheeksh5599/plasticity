@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/net", "contracts/pool"]
+members = ["contracts/net", "contracts/pool", "contracts/chat-model", "contracts/chat"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ license = "MIT"
 [workspace.dependencies]
 soroban-sdk = "30.0.0"
 plasticity-net = { path = "contracts/net" }
+plasticity-chat-model = { path = "contracts/chat-model" }
 
 [profile.release]
 opt-level = "z"
