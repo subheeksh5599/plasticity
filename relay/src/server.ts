@@ -41,7 +41,8 @@ export const ACCOUNT_WASM = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217
 const POOL = deployment.pool;
 const XLM = deployment.tokenA.contract;
 const PUSD = deployment.tokenB.contract;
-const POOL_FNS = new Set(["swap", "settle", "run_model", "infer"]);
+// trading, settling, running the model, and adding or removing liquidity: every call a visitor makes
+const POOL_FNS = new Set(["swap", "settle", "run_model", "infer", "deposit", "withdraw"]);
 const FAUCET_XLM = 200n * 10_000_000n;
 const FAUCET_PUSD = 2_000n * 10_000_000n;
 
