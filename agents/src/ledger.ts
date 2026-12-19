@@ -1,8 +1,7 @@
 // The AI trader's decision log is hash-chained: each record carries `prev`, the SHA-256 of the
 // record before it, and the record's own SHA-256 is committed on chain before the trader acts.
 // So a record dropped from the feed, reordered or rewritten breaks the chain, even though each
-// commit on its own only proves that one record. Same idea as an earlier project's HCS audit ledger, where
-// every entry carries recordHash and prevRecordHash (hedera/deploy/audit.mjs).
+// commit on its own only proves that one record.
 import { createHash } from "node:crypto";
 
 export type LoggedRecord = { raw: string; hash: string };

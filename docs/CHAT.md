@@ -4,21 +4,20 @@ The console's **Ask the pool** page talks to a chatbot whose network lives insid
 contract. Nothing answers from a server: every word is one call to the contract, run by a Stellar
 RPC node as a free simulation, and the page shows that call and its result as it goes.
 
-It is modelled on an earlier project's demo demo, which runs an INT8 transformer (the earlier chatbot) in a Hedera
-contract one token per `eth_call`. This is the same idea built for Soroban, and tied to the pool.
+It is tied to the pool: answers about the price, the trades and the learning read the pool contract.
 
 ## What runs where
 
-| Part | Where | an earlier project's equivalent |
-|---|---|---|
-| The network: 2 layers, 2 heads, d=48, feed-forward 96, context 80, ~71k int8 weights | `contracts/chat-model` (no_std, no dependencies), compiled into the `plasticity-chat` contract | `models/chatbot-transformer/src/the earlier chatbotV20.sol`, weights in data contracts |
-| `next_token(history) -> { token, logit }` | contract, called by simulation once per word | `nextToken(bytes) -> (uint16, int32)` via `eth_call` |
-| `reply(history, max_new)` | contract: up to 16 tokens of the answer in one call, with a key/value cache; reason 2 means call again | `chat(bytes, uint256)` |
-| `live()`: the pool's price, Reflector's price, the trade count, the learning steps | contract, cross-contract reads of the pool | none: the earlier chatbot only knows its training data |
-| `model()`: weights SHA-256, shape, pool address | contract | the chunk hashes checked in its constructor |
-| Tokenizer (byte-level BPE, 320 tokens) | the browser, `dashboard/src/lib/chat.ts` | `web/lib/chatbot.js` |
-| Evidence panel: contract, step, token, logit, history length, ledger, instructions, raw call and result | the browser, `dashboard/src/pages/Ask.tsx` | `EvidencePanel` in `web/app/demos/chatbot/ChatbotDemo.jsx` |
-| A second copy of the network that re-runs every step from the published weights | the browser, `ChatModel` in `chat.ts` | none |
+| Part | Where |
+|---|---|
+| The network: 2 layers, 2 heads, d=48, feed-forward 96, context 80, ~71k int8 weights | `contracts/chat-model` (no_std, no dependencies), compiled into the `plasticity-chat` contract |
+| `next_token(history) -> { token, logit }` | contract, called by simulation once per word |
+| `reply(history, max_new)` | contract: up to 16 tokens of the answer in one call, with a key/value cache; reason 2 means call again |
+| `live()`: the pool's price, Reflector's price, the trade count, the learning steps | contract, cross-contract reads of the pool |
+| `model()`: weights SHA-256, shape, pool address | contract |
+| Tokenizer (byte-level BPE, 320 tokens) | the browser, `dashboard/src/lib/chat.ts` |
+| Evidence panel: contract, step, token, logit, history length, ledger, instructions, raw call and result | the browser, `dashboard/src/pages/Ask.tsx` |
+| A second copy of the network that re-runs every step from the published weights | the browser, `ChatModel` in `chat.ts` |
 
 ## The integer network
 
@@ -26,8 +25,7 @@ contract one token per `eth_call`. This is the same idea built for Soroban, and 
 
 - **Embeddings.** Token plus position, both int8, added and clipped to [-127, 127].
 - **Shift instead of layer norm.** After every projection the vector is shifted right by the
-  smallest amount that brings its largest magnitude to 127, then clipped. This is an earlier project's
-  "dynshift".
+  smallest amount that brings its largest magnitude to 127, then clipped.
 - **A table instead of softmax.** For each query, a key's weight is `2^(-d/2)` from a 32-entry
   table, where `d` is how far its score sits below the best score, in units of 4096. Keys 32 or
   more units back get zero. The head's output is the weighted mean of the values, floored.
@@ -86,7 +84,7 @@ one contiguous dot product, the feed-forward down projection visits only non-zer
   written in `training/chat/corpus.py`, gets its answer back word for word (`export.py` refuses to
   write weights otherwise). On 31 held-out phrasings it never saw it gets 14 right; the rest get a
   fluent answer to a different question. `training/chat/report.json` lists both.
-- **The tokenizer runs in the browser.** The contract sees token ids, as the earlier chatbot does.
+- **The tokenizer runs in the browser.** The contract sees token ids.
 - **Testnet only**, like the pool.
 
 ## Deploy

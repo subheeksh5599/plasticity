@@ -2,8 +2,8 @@
 //!
 //! The model (`plasticity-chat-model`) is compiled into this contract: there is no server and
 //! no API key. `next_token` runs one forward pass and returns one token, so the console calls it
-//! by simulation, free, once per word, and shows the raw call and result for each one, the way
-//! an earlier project's demo demo calls its the earlier chatbot contract with `eth_call`. `reply` writes up to 16
+//! by simulation, free, once per word, and shows the raw call and result for each one, so anyone
+//! can check each step. `reply` writes up to 16
 //! tokens of an answer per call, for agents and other contracts.
 //!
 //! The model can answer "[price]", "[oracle]", "[trades]" or "[steps]". `live` reads those values

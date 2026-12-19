@@ -1,7 +1,7 @@
 // Independent check that the contract on testnet is the one this repository builds, and that it
 // is wired to the tokens, oracle and network the deployment record names. Read-only, no keys.
 //
-// Mirrors an earlier project's deployments/*-independent-verification.json: deployed code size and hash
+// Checks deployed code size and hash
 // against the expected values, the identities the contract reports against the record, and a
 // PASS/FAIL verdict written beside the record.
 //

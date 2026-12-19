@@ -4,7 +4,7 @@
 A 2-layer decoder-only transformer. D=48, 2 heads of 24, feed-forward 96, context 80.
 Weights are int8, biases int32. No floats, no softmax, no layer norm:
   - every projection is followed by a *shift*: the smallest right shift that brings the vector's
-    largest magnitude to 127 or less (the same idea as an earlier project's the earlier chatbot "dynshift");
+    largest magnitude to 127 or less;
   - attention weights come from a 32-entry table of 2^(-d/2), where d is how far a score sits
     below the row's best score, in units of 4096;
   - residuals add and clip to [-127, 127].

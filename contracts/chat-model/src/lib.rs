@@ -1,7 +1,6 @@
 //! Plasticity's chatbot: a 2-layer integer transformer that answers questions about the pool.
 //!
-//! Same idea as an earlier project's the earlier chatbot (an INT8 transformer inside a contract, one token per read
-//! call), rebuilt for Soroban: int8 weights compiled into the Wasm, int32 biases, a right shift
+//! An int8 transformer inside a contract, one token per read call: int8 weights compiled into the Wasm, int32 biases, a right shift
 //! after every projection instead of layer norm, and a 32-entry table of 2^(-d/2) instead of
 //! softmax. `training/chat/model.py` is the spec; `tests` checks this crate against vectors it
 //! wrote, bit for bit.

@@ -201,7 +201,7 @@ export function Ask() {
           <li><span className="font-medium text-foreground">A real transformer in a contract.</span> Two layers, two attention heads, 48 dimensions, a context of 80 tokens. About 71,000 int8 weights compiled into the Wasm, integer maths only: a right shift stands in for layer norm and a 32-entry table for softmax.</li>
           <li><span className="font-medium text-foreground">It reads the pool.</span> When an answer needs the price, the trade count or the learning steps, the model writes a placeholder token and the chat contract’s <span className="num">live()</span> reads the value from the pool.</li>
           <li><span className="font-medium text-foreground">Small on purpose.</span> It was trained on 37 topics about Plasticity and answers those. Ask it anything else and it says so. It is not a general chatbot.</li>
-          <li><span className="font-medium text-foreground">Modelled on an earlier project’s demo demo</span>, which runs an INT8 transformer in a Hedera contract one token per call. This one runs on Soroban, reads the pool, and can also write up to 16 words of an answer in one <span className="num">reply()</span> call.</li>
+          <li><span className="font-medium text-foreground">One word per call, or sixteen.</span> The page asks the contract for one word at a time so you can watch each step; <span className="num">reply()</span> writes up to 16 words in one call, for agents and other contracts.</li>
         </ul>
       </Widget>
     </div>

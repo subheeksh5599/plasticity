@@ -219,8 +219,7 @@ re-runs the same step in the browser from the published weights to show both agr
 
 When an answer needs a live number, the model writes a tool token (`[price]`, `[oracle]`,
 `[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract. It is
-modelled on an earlier project's demo demo (an INT8 transformer in a Hedera contract); the design, the
-mapping to an earlier project's files and the checks are in [docs/CHAT.md](docs/CHAT.md).
+The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
 ## Architecture
 
@@ -417,7 +416,7 @@ Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper,
 | File | What it holds |
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
-| [docs/CHAT.md](docs/CHAT.md) | The on-chain chatbot: the integer transformer, tool tokens, checks, an earlier project mapping |
+| [docs/CHAT.md](docs/CHAT.md) | The on-chain chatbot: the integer transformer, tool tokens, checks, cost |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, all eight deployments, costs |
 | [SUBMISSION.md](SUBMISSION.md) | Copy-ready hackathon submission text and a five-minute judge's path |

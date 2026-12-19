@@ -2,8 +2,7 @@
 // XLM on fees, and the faucet also sends test tokens, so each is limited per wallet, per visitor
 // IP and per day overall, can be paused without a redeploy, and sends one transaction at a time.
 //
-// The pattern follows an earlier project's guarded-swap routes (web/lib/rate-limit.js, gate-guard.js,
-// api-guards.js and tx-lock.js). No Stellar imports and no secrets, so `node --test` can load it.
+// No Stellar imports and no secrets, so `node --test` can load it.
 
 export const MINUTE = 60;
 export const HOUR = 60 * MINUTE;
