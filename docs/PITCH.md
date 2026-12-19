@@ -37,7 +37,8 @@ Put the judgement inside the pool and let the market teach it.
 2. **The fee moves.** A new pool charges everyone 30 bps. As settles come in, the fee on trades that turn out toxic rises, and the arbitrage agent starts skipping trades the fee makes unprofitable.
 3. **Audit.** `npm run audit` replays every event with a separate implementation and matches the contract's weights exactly.
 4. **Refusals.** `npm run verify` triggers each refusal on the live contract.
-5. **What testnet taught it.** Six deployments, each fixing what the last run exposed (see EVIDENCE). On pool 5, trades that settled toxic paid 80 bps in the later half against 37 for benign ones, and the extra fees won back 27% of what toxic flow took.
+5. **Run the model.** On the console's Model page, pick "Arbitrage", then "Ordinary trade": the live contract computes all three layers and the fee for each, and the page's own copy agrees bit for bit. Record one run on-chain and open the transaction.
+6. **What testnet taught it.** Seven deployments, each fixing what the last run exposed (see EVIDENCE). On pool 5, trades that settled toxic paid 80 bps in the later half against 37 for benign ones, and the extra fees won back 27% of what toxic flow took.
 
 ## Limits
 
