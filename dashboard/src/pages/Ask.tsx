@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, ExternalLinkIcon, SendIcon, SquareIcon, XIcon } from "lucide-react";
+import { BotIcon, CheckIcon, ExternalLinkIcon, LoaderIcon, SendIcon, SquareIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/kit/ui-patterns/page-header";
@@ -8,6 +8,9 @@ import { Widget, WidgetHeader } from "@/kit/widgets/widget";
 import { readFrom, u32, u32s } from "@/lib/chain";
 import { ChatModel, CTX, EOS, MAX_Q, WEIGHTS_SHA256, encode, fillTool, history, isTool, tokenText } from "@/lib/chat";
 import { contractUrl, deployment, short } from "@/lib/deployment";
+import { useMe } from "@/lib/store";
+import { AI_FEED } from "@/pages/Agent";
+import { onChainKnows } from "@/lib/chat-route";
 import weightsUrl from "../../../contracts/chat-model/src/weights.bin?url";
 
 const PRESETS = [
@@ -21,7 +24,13 @@ const PRESETS = [
 
 type Live = { pool_price: bigint; oracle_price: bigint; trades: bigint; steps: number };
 type StepEv = { step: number; token: number; logit: number; text: string; historyLen: number; ledger: number | null; cpu: number | null; raw: string | null; agrees: boolean | null; args: number[] };
-type Turn = { q: string; tokens: number[]; done: string | null };
+type ToolUse = { name: string; args: Record<string, unknown>; result: unknown };
+type AgentAns = { pending: boolean; reply?: string; tools?: ToolUse[]; model?: string; error?: string };
+type Turn = { q: string; tokens: number[]; done: string | null; agent?: AgentAns };
+
+// The on-chain model's answer for anything outside the 37 topics it was trained on.
+const OUT_OF_SCOPE = /only know about plasticity/i;
+const TOOL_LABEL: Record<string, string> = { market: "pool and oracle prices", quote: "a fee quote from the network", recent_trades: "recent trades", network: "the network's state", ai_trader: "the AI trader's record" };
 
 const CHAT = deployment.chat?.contract ?? null;
 let modelPromise: Promise<ChatModel> | null = null;
@@ -38,7 +47,36 @@ export function Ask() {
   const [onchainSha, setOnchainSha] = useState<string | null>(null);
   const stop = useRef(false);
   const liveAsked = useRef(false);
-  const [oneCall, setOneCall] = useState(false);
+  const [oneCall, setOneCall] = useState(true);
+  const me = useMe();
+
+  const answerText = (t: Turn) => t.agent?.reply ?? t.tokens.map((id) => (isTool(id) ? fillTool(id, live) : tokenText(id))).join("").trim();
+
+  /** Xork's agent: the conversation so far goes to our server, which answers with live chain reads. */
+  const askAgent = async (index: number, list: Turn[] = turns) => {
+    const upto = list.slice(0, index + 1);
+    const messages = upto.flatMap((t, i) => {
+      const m: { role: string; content: string }[] = [{ role: "user", content: t.q }];
+      if (i < index) m.push({ role: "assistant", content: answerText(t) });
+      return m;
+    });
+    setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: true } } : t)));
+    try {
+      const r = await fetch(`${AI_FEED}/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, visitor: me ?? undefined }) });
+      const d = await r.json() as { reply?: string; tools?: ToolUse[]; model?: string; error?: string };
+      const agent: AgentAns = r.ok && d.reply ? { pending: false, reply: d.reply, tools: d.tools, model: d.model } : { pending: false, error: d.error ?? `error ${r.status}` };
+      setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent } : t)));
+    } catch (e) {
+      setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, error: (e as Error).message } } : t)));
+    }
+  };
+
+  // When the contract says the question is outside what it knows, hand it to the agent.
+  useEffect(() => {
+    const i = turns.length - 1, t = turns[i];
+    if (t && t.done && !t.agent && OUT_OF_SCOPE.test(answerText(t))) void askAgent(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turns]);
 
   useEffect(() => {
     if (!CHAT) return;
@@ -47,6 +85,12 @@ export function Ask() {
 
   const ask = async (question: string) => {
     if (busy || !question.trim()) return;
+    if (!onChainKnows(question)) {
+      const list = [...turns, { q: question, tokens: [], done: "agent", agent: { pending: true } }];
+      setTurns(list); setQ("");
+      await askAgent(list.length - 1, list);
+      return;
+    }
     setBusy(true); setErr(null); setSteps([]); setEv(null); stop.current = false;
     setTurns((t) => [...t, { q: question, tokens: [], done: null }]);
     const update = (f: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 ? f(t) : t)));
@@ -113,8 +157,8 @@ export function Ask() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Ask the pool"
-        description="A small transformer that lives in a Soroban contract and answers questions about Plasticity. Every word is one call to the contract, run free by simulation; your browser runs the same step from the published weights and checks that both agree."
+        title="Talk to Xork"
+        description="Xork has two halves. Its on-chain half is a small transformer inside a Soroban contract: it answers what it was trained on, word by word, and your browser re-checks every word. When a question is outside that, its agent answers: a language model on our server that can only learn about the pool through live reads from the chain, each shown under the answer."
         meta={CHAT ? <StatusBadge tone="success">On testnet</StatusBadge> : <StatusBadge tone="warning">Browser copy only</StatusBadge>}
       />
 
@@ -134,27 +178,45 @@ export function Ask() {
               ))}
             </div>
             <div className="flex min-h-48 flex-col gap-3">
-              {turns.length === 0 && <p className="text-sm text-muted-foreground">Pick a question or type your own. It knows Plasticity and nothing else.</p>}
+              {turns.length === 0 && <p className="text-sm text-muted-foreground">Say hi, pick a question, or ask anything about the pool: fees, your trade, the oracle, the AI trader.</p>}
               {turns.map((t, i) => (
                 <div key={i} className="flex flex-col gap-2">
                   <div className="self-end rounded-2xl bg-primary px-3 py-2 text-sm text-primary-foreground">{t.q}</div>
-                  <div className="max-w-[90%] self-start rounded-2xl bg-muted px-3 py-2 text-sm">
+                  {t.done !== "agent" && <div className="max-w-[90%] self-start rounded-2xl bg-muted px-3 py-2 text-sm">
                     {t.tokens.length === 0 && !t.done ? <span className="text-muted-foreground">thinking on chain…</span> : null}
                     {t.tokens.map((id, j) =>
                       isTool(id)
                         ? <span key={j} className="num rounded bg-primary/15 px-1 font-medium" title="Read live from the pool by the chat contract's live()">{fillTool(id, live)}</span>
                         : <span key={j}>{tokenText(id)}</span>)}
                     {t.done && t.done !== "end of answer" && <span className="ms-2 text-xs text-muted-foreground">({t.done})</span>}
-                  </div>
+                    <span className="mt-1 block text-[11px] text-muted-foreground">on-chain half · contract {CHAT ? short(CHAT, 4) : "copy"}</span>
+                  </div>}
+                  {t.done && t.done !== "agent" && !t.agent && !busy && (
+                    <button type="button" className="self-start text-xs text-primary hover:underline" onClick={() => askAgent(i)}>Ask Xork’s agent to go deeper</button>
+                  )}
+                  {t.agent && (
+                    <div className="max-w-[90%] self-start rounded-2xl border px-3 py-2 text-sm">
+                      {t.agent.pending && <span className="inline-flex items-center gap-1 text-muted-foreground"><LoaderIcon className="size-3 animate-spin" />reading the chain…</span>}
+                      {t.agent.error && <span className="text-destructive">{t.agent.error}</span>}
+                      {t.agent.reply && <p className="whitespace-pre-line text-pretty">{t.agent.reply}</p>}
+                      {t.agent.tools && t.agent.tools.length > 0 && (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-xs text-muted-foreground">Read live: {t.agent.tools.map((u) => TOOL_LABEL[u.name] ?? u.name).join(", ")}</summary>
+                          <pre className="num mt-2 max-h-64 overflow-auto rounded-lg bg-muted p-2 text-[11px] whitespace-pre-wrap break-all">{t.agent.tools.map((u) => `${u.name}(${JSON.stringify(u.args)})\n→ ${JSON.stringify(u.result, null, 1)}`).join("\n\n")}</pre>
+                        </details>
+                      )}
+                      {!t.agent.pending && !t.agent.error && <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground"><BotIcon className="size-3" />agent · {t.agent.model?.split("/").pop()} on our server · read-only</span>}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about the fee, settling, the oracle, the AI trader…" maxLength={120} disabled={busy} aria-label="Your question" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Talk to Xork…" maxLength={120} disabled={busy} aria-label="Your question" />
               {busy
                 ? <Button type="button" variant="outline" onClick={() => (stop.current = true)}><SquareIcon data-icon="inline-start" />Stop</Button>
-                : <Button type="submit" disabled={!q.trim()}><SendIcon data-icon="inline-start" />Ask</Button>}
+                : <Button type="submit" disabled={!q.trim()}><SendIcon data-icon="inline-start" />Send</Button>}
             </form>
             {CHAT && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">

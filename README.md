@@ -115,7 +115,7 @@ What the mainnet data did change: it showed that the trader's record saturated (
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
 - [The network](#the-network)
-- [Ask the pool: a transformer in a contract](#ask-the-pool-a-transformer-in-a-contract)
+- [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
 - [Architecture](#architecture)
 - [What testnet taught it](#what-testnet-taught-it)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
@@ -208,17 +208,25 @@ and writes [`experiments/weights.json`](experiments/weights.json);
 [`experiments/net.py`](experiments/net.py) is the spec; the Rust crate and the audit's
 TypeScript copy are both tested against its golden vectors bit for bit.
 
-## Ask the pool: a transformer in a contract
+## Talk to Xork: a transformer in a contract, and an agent
 
-The console's [Ask the pool](https://plasticity-alpha.vercel.app/dashboard/#/ask) page is a
-chatbot whose network is a Soroban contract ([`contracts/chat`](contracts/chat/src/lib.rs)). It is
+The console's [Talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask) page is a chat
+with two halves. The on-chain half is a network inside a Soroban contract ([`contracts/chat`](contracts/chat/src/lib.rs)). It is
 a 2-layer integer transformer (2 heads, d=48, context 80, about 71,000 int8 weights compiled into
 the Wasm) trained on 37 topics about Plasticity. Each word is one `next_token` call to the
 contract, run free by simulation; the page shows the raw call and result for every word, and
 re-runs the same step in the browser from the published weights to show both agree.
 
 When an answer needs a live number, the model writes a tool token (`[price]`, `[oracle]`,
-`[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract. It is
+`[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract.
+
+The page sends a message to the contract only when it matches one of the 357 phrasings the model
+was trained on, because off those the small model often answers a different question. Anything
+else goes to Xork's agent ([`agents/src/xork.ts`](agents/src/xork.ts)): a language model on our
+server that learns about the pool only through five read-only tools (prices, a fee quote from the
+network, recent trades, the network's state, the AI trader's record), each call listed under its
+answer. It signs nothing. Every reply says which half wrote it.
+
 The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
 ## Architecture
@@ -416,7 +424,7 @@ Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper,
 | File | What it holds |
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
-| [docs/CHAT.md](docs/CHAT.md) | The on-chain chatbot: the integer transformer, tool tokens, checks, cost |
+| [docs/CHAT.md](docs/CHAT.md) | Talk to Xork, the on-chain chatbot: the integer transformer, tool tokens, checks, cost |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, all eight deployments, costs |
 | [SUBMISSION.md](SUBMISSION.md) | Copy-ready hackathon submission text and a five-minute judge's path |

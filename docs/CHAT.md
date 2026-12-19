@@ -1,8 +1,18 @@
-# Ask the pool: a transformer that runs in a Soroban contract
+# Talk to Xork: a transformer that runs in a Soroban contract
 
-The console's **Ask the pool** page talks to a chatbot whose network lives inside a Soroban
-contract. Nothing answers from a server: every word is one call to the contract, run by a Stellar
-RPC node as a free simulation, and the page shows that call and its result as it goes.
+The console's **Talk to Xork** page is a chat with two halves.
+
+- **The on-chain half** is a network inside a Soroban contract. Every word is one call to the
+  contract, run by a Stellar RPC node as a free simulation, and the page shows that call and its
+  result as it goes. It answers when a message matches one of the 357 phrasings it was trained on
+  (`dashboard/src/lib/chat-route.ts`, list written by `training/chat/topics.py`).
+- **Xork's agent** answers everything else: a language model on our server
+  (`agents/src/xork.ts`, `POST /chat` on the AI trader's feed) that can only learn about the pool
+  through five read-only tools: `market`, `quote`, `recent_trades`, `network`, `ai_trader`. The page
+  lists each call and its result under the answer. Six messages a minute per visitor, a daily cap,
+  and it signs nothing. Any on-chain answer also has an "ask the agent to go deeper" link.
+
+The rest of this page is about the on-chain half.
 
 It is tied to the pool: answers about the price, the trades and the learning read the pool contract.
 

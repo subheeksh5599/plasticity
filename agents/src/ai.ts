@@ -24,6 +24,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { addr, deployment, EXPLORER, i128, invoke, PASSPHRASE, read, server, sleep, withRetry } from "./chain.ts";
 import { poolEvents } from "./events.ts";
+import { xorkReply } from "./xork.ts";
 import { fmt, pool, PRICE_ONE, profitAtOracle, UNIT, type Quote, type TradeRef } from "./pool.ts";
 
 const RUNS = fileURLToPath(new URL("../runs/", import.meta.url));
@@ -108,24 +109,28 @@ async function balances() {
   return { xlm: BigInt(x), pusd: BigInt(p) };
 }
 
-async function askModel(user: string): Promise<{ action: string; option: number | null; reason: string }> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+// The configured model first; on a rate limit, the smaller fallback. Each record names the model that decided.
+const TRADER_MODELS = (process.env.AI_MODELS ?? `${MODEL},openai/gpt-oss-20b`).split(",");
+
+async function askModel(user: string): Promise<{ action: string; option: number | null; reason: string; model: string }> {
+  for (let attempt = 0; attempt < 2 * TRADER_MODELS.length; attempt++) {
+    const model = TRADER_MODELS[attempt % TRADER_MODELS.length];
     const r = await fetch(LLM_URL, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${LLM_KEY}` },
       body: JSON.stringify({
-        model: MODEL,
+        model,
         temperature: 0.2,
         response_format: { type: "json_object" },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }],
       }),
       signal: AbortSignal.timeout(60_000),
     });
-    if (r.status === 429 || r.status >= 500) { await sleep(20_000 * (attempt + 1)); continue; }
+    if (r.status === 429 || r.status >= 500) { if (attempt % TRADER_MODELS.length === TRADER_MODELS.length - 1) await sleep(20_000); continue; }
     if (!r.ok) throw new Error(`model API ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const body = await r.json() as { choices: { message: { content: string } }[] };
     const out = JSON.parse(body.choices[0].message.content);
-    return { action: String(out.action), option: out.option == null ? null : Number(out.option), reason: String(out.reason ?? "").slice(0, 400) };
+    return { action: String(out.action), option: out.option == null ? null : Number(out.option), reason: String(out.reason ?? "").slice(0, 400), model };
   }
   throw new Error("model API busy (rate limited), skipping this turn");
 }
@@ -193,7 +198,7 @@ async function turn(cycle: number) {
   // the record the memo commits to: everything the model saw and what it said, chained to the
   // record before it (prev), so a record dropped or rewritten in the feed breaks the chain
   const raw = JSON.stringify({
-    v: 2, prev: nextPrev(entries), t: new Date().toISOString(), cycle, agent: ME, model: MODEL, pool: deployment.pool,
+    v: 2, prev: nextPrev(entries), t: new Date().toISOString(), cycle, agent: ME, model: answer.model, pool: deployment.pool,
     market, options: opts, record: { trades: mine.trades, settled: mine.settled, labelled_toxic: mine.labelled_toxic, pnl_vs_oracle_pusd: mine.pnl_vs_oracle_pusd },
     decision, reason: answer.reason,
   });
@@ -231,10 +236,55 @@ async function turn(cycle: number) {
 
 // Read-only feed for the site: the decision records (verbatim, so the browser can hash them) and
 // the outcome of each trade.
+// Xork's agent: POST /chat { messages, visitor? }. Rate limited per IP and per day; read-only.
+const chatHits = new Map<string, number[]>();
+let chatDay = { day: "", n: 0 };
+const CHAT_DAILY = Number(process.env.XORK_DAILY_CAP ?? 600);
+const XORK_MODELS = (process.env.XORK_MODELS ?? `${MODEL},openai/gpt-oss-20b`).split(",");
+function chatLimited(ip: string) {
+  const now = Date.now();
+  const h = (chatHits.get(ip) ?? []).filter((t) => now - t < 60_000);
+  h.push(now); chatHits.set(ip, h);
+  const day = new Date().toISOString().slice(0, 10);
+  if (chatDay.day !== day) chatDay = { day, n: 0 };
+  chatDay.n++;
+  return h.length > 6 ? "slow down: six messages a minute" : chatDay.n > CHAT_DAILY ? "Xork has answered its daily limit; back tomorrow" : null;
+}
+async function chat(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
+  let body = "";
+  for await (const c of req) { body += c; if (body.length > 20_000) { res.statusCode = 413; return res.end('{"error":"too long"}'); } }
+  const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+  const why = chatLimited(ip);
+  if (why) { res.statusCode = 429; return res.end(JSON.stringify({ error: why })); }
+  try {
+    const parsed = JSON.parse(body || "{}") as { messages?: { role: string; content: string }[]; visitor?: string };
+    const messages = (parsed.messages ?? [])
+      .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+      .slice(-12).map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 1500) }));
+    if (!messages.length || messages[messages.length - 1].role !== "user") { res.statusCode = 400; return res.end('{"error":"no question"}'); }
+    const visitor = parsed.visitor && /^[GC][A-Z2-7]{55}$/.test(parsed.visitor) ? parsed.visitor : undefined;
+    let lastErr: unknown;
+    for (const model of XORK_MODELS) {
+      try {
+        const out = await xorkReply(messages, visitor, { url: LLM_URL, key: LLM_KEY, model }, () => ({ agent: ME, turns: entries.length, record: record(state.trades) }));
+        return res.end(JSON.stringify(out, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+      } catch (e) { lastErr = e; if ((e as { status?: number }).status !== 429) break; }
+    }
+    throw lastErr;
+  } catch (e) {
+    res.statusCode = (e as { status?: number }).status ?? 500;
+    res.end(JSON.stringify({ error: (e as Error).message }));
+  }
+}
+
 createServer((req, res) => {
   res.setHeader("access-control-allow-origin", "*");
+  res.setHeader("access-control-allow-headers", "content-type");
+  res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
   res.setHeader("content-type", "application/json");
   const url = new URL(req.url ?? "/", "http://x");
+  if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
+  if (req.method === "POST" && url.pathname === "/chat") { void chat(req, res); return; }
   if (req.method !== "GET") { res.statusCode = 405; return res.end("{}"); }
   if (url.pathname === "/decisions") {
     const limit = Math.min(200, Number(url.searchParams.get("limit") ?? 60));
@@ -251,7 +301,7 @@ createServer((req, res) => {
 
 console.log(`ai trader ${ME} using ${MODEL} on pool ${deployment.pool}`);
 let cycle = entries.length;
-let stopping = false;
+let stopping = process.env.AI_TRADE === "0"; // AI_TRADE=0 serves the feed and chat only
 process.on("SIGINT", () => { stopping = true; });
 process.on("SIGTERM", () => { stopping = true; });
 while (!stopping) {
@@ -265,4 +315,4 @@ while (!stopping) {
   const until = Date.now() + base + Math.random() * base / 2;
   while (!stopping && Date.now() < until) await sleep(1000);
 }
-process.exit(0);
+if (process.env.AI_TRADE !== "0") process.exit(0);
