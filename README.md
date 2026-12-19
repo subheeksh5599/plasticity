@@ -110,6 +110,7 @@ What the mainnet data did change: it showed that the trader's record saturated (
 - [Results](#results)
 - [Real mainnet flow](#real-mainnet-flow)
 - [The 20-second pitch](#the-20-second-pitch)
+- [Stellar tools used](#stellar-tools-used)
 - [Verify it yourself](#verify-it-yourself)
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
@@ -126,6 +127,18 @@ What the mainnet data did change: it showed that the trader's record saturated (
 - [Run it locally](#run-it-locally)
 - [Documentation](#documentation)
 - [License](#license)
+
+## Stellar tools used
+
+| Tool | Where | What it does here |
+|---|---|---|
+| Soroban smart contracts | [`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs) | The pool and the network: forward pass on every swap, learning step on every settle |
+| Reflector | `oracle_price` in [`contracts/pool/src/lib.rs`](contracts/pool/src/lib.rs) | XLM/USD price for the network's inputs and for the settle label |
+| Smart Wallets / passkeys (Smart Account Kit, OpenZeppelin smart accounts) | [`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts), [`relay/`](relay/src/server.ts) | Traders create a wallet with a fingerprint; the relay pays the fees and can't sign for them |
+| Stellar Asset Contracts | `deployments.testnet.json` | XLM and the test dollar PUSD trade as standard tokens |
+
+Built for the [Build Your Bridge](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
+hackathon, DeFi & Savings track. Submission text: [SUBMISSION.md](SUBMISSION.md).
 
 ## Verify it yourself
 
