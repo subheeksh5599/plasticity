@@ -1,7 +1,23 @@
-# Plasticity: hackathon submission
+# Plasticity: Build Your Bridge submission
 
-Copy-ready text for the submission form. Every figure links back to the README or
-[docs/EVIDENCE.md](docs/EVIDENCE.md), where its source and the command that reproduces it live.
+Copy-ready text for the [Build Your Bridge hackathon](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
+on Stellar Passport (Stellar Chile, Stellar Türkiye and Rise In). Every figure links back to the
+README or [docs/EVIDENCE.md](docs/EVIDENCE.md), where its source and the command that reproduces it live.
+
+## Track and ecosystem tools
+
+| | |
+|---|---|
+| Challenge | Build your Bridge |
+| Track | **DeFi & Savings**: it protects liquidity providers' money from informed flow |
+| Ecosystem tools used | **Reflector** (the oracle every input and every settle label is measured against) and **Smart Wallets / passkeys** (Smart Account Kit on OpenZeppelin smart accounts, fee-sponsored) |
+| Bonus | Two ecosystem tools, which the challenge rewards |
+
+## Before the deadline (Dec 20; the page shows Dec 21, 02:59 UTC)
+
+- [ ] Every team member has a Stellar Passport builder profile with GitHub connected. The rules disqualify a team if anyone is missing one.
+- [ ] The repo is public and linked to the project on Stellar Passport.
+- [ ] The demo video link is filled in below.
 
 ## Short description (100 characters max)
 
@@ -79,13 +95,13 @@ see.
 - **Tests.** 25: 6 network, 14 pool, 4 agents, 1 console. CI runs all of them, type-checks,
   builds the console and fails if the Wasm reaches the size limit.
 
-## Why Stellar
+## Why Stellar, and which Stellar tools
 
 | Stellar part | Role |
 |---|---|
 | Soroban | Room for the network on every swap and a learning step on every settle |
-| Reflector | The oracle price the inputs and the settle label are measured against |
-| Smart Account Kit, OpenZeppelin smart accounts | Passkey wallets, no seed phrase, fee-sponsored |
+| Reflector (ecosystem tool) | The oracle price the inputs and the settle label are measured against |
+| Smart Wallets / passkeys (ecosystem tool): Smart Account Kit, OpenZeppelin smart accounts | Passkey wallets, no seed phrase, fee-sponsored by our relay |
 | Stellar Asset Contracts | XLM and the test dollar trade as standard tokens |
 | 5-second ledgers | A 60-ledger settle delay is about five minutes |
 
