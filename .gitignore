@@ -22,3 +22,4 @@ agents/node_modules/
 agents/runs/
 site/.vercel/
 site/.env*
+.vercel/
