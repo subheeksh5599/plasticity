@@ -1,0 +1,13 @@
+{
+ "weights_sha256": "b34482ec4c66fea4cb11fde83a46980432346bdc35ded97b135f1c635beb4292",
+ "bytes": 75392,
+ "training": [
+  326,
+  326
+ ],
+ "held_out": [
+  14,
+  31
+ ],
+ "misses": []
+}

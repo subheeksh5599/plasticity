@@ -30,3 +30,4 @@ training/mainnet/raw/effects*.jsonl
 training/mainnet/raw/*.cursor
 training/mainnet/raw/*.done
 training/mainnet/raw/part0_stop_at
+training/chat/chat.pt

@@ -4,7 +4,7 @@
 
 ### A liquidity pool on Stellar with a neural network inside it. The network sets every swap's fee, and it learns on-chain from how each trade turned out.
 
-[![Tests](https://img.shields.io/badge/tests-25%20passing-16a34a)](#tests)
+[![Tests](https://img.shields.io/badge/tests-38%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
@@ -115,6 +115,7 @@ What the mainnet data did change: it showed that the trader's record saturated (
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
 - [The network](#the-network)
+- [Ask the pool: a transformer in a contract](#ask-the-pool-a-transformer-in-a-contract)
 - [Architecture](#architecture)
 - [What testnet taught it](#what-testnet-taught-it)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
@@ -132,7 +133,7 @@ What the mainnet data did change: it showed that the trader's record saturated (
 
 | Tool | Where | What it does here |
 |---|---|---|
-| Soroban smart contracts | [`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs) | The pool and the network: forward pass on every swap, learning step on every settle |
+| Soroban smart contracts | [`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs), [`contracts/chat`](contracts/chat/src/lib.rs) | The pool and the network: forward pass on every swap, learning step on every settle. The chatbot: a transformer that answers from inside a contract and reads the pool |
 | Reflector | `oracle_price` in [`contracts/pool/src/lib.rs`](contracts/pool/src/lib.rs) | XLM/USD price for the network's inputs and for the settle label |
 | Smart Wallets / passkeys (Smart Account Kit, OpenZeppelin smart accounts) | [`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts), [`relay/`](relay/src/server.ts) | Traders create a wallet with a fingerprint; the relay pays the fees and can't sign for them |
 | Stellar Asset Contracts | `deployments.testnet.json` | XLM and the test dollar PUSD trade as standard tokens |
@@ -206,6 +207,20 @@ and writes [`experiments/weights.json`](experiments/weights.json);
 `experiments/gen_weights.py` compiles them into the crate.
 [`experiments/net.py`](experiments/net.py) is the spec; the Rust crate and the audit's
 TypeScript copy are both tested against its golden vectors bit for bit.
+
+## Ask the pool: a transformer in a contract
+
+The console's [Ask the pool](https://plasticity-alpha.vercel.app/dashboard/#/ask) page is a
+chatbot whose network is a Soroban contract ([`contracts/chat`](contracts/chat/src/lib.rs)). It is
+a 2-layer integer transformer (2 heads, d=48, context 80, about 71,000 int8 weights compiled into
+the Wasm) trained on 37 topics about Plasticity. Each word is one `next_token` call to the
+contract, run free by simulation; the page shows the raw call and result for every word, and
+re-runs the same step in the browser from the published weights to show both agree.
+
+When an answer needs a live number, the model writes a tool token (`[price]`, `[oracle]`,
+`[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract. It is
+modelled on an earlier project's demo demo (an INT8 transformer in a Hedera contract); the design, the
+mapping to an earlier project's files and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
 ## Architecture
 
@@ -312,6 +327,7 @@ arbitrage trades were toxic, against 93 of 654 noise trades.
 | `run_model`, simulated on testnet | about 809,500 instructions, read by the console on every run |
 | Settle, learning included | 401,892 in the test host |
 | Swap on testnet, pool 6 (one hidden layer) | 2.73M declared, 0.032 XLM fee ([tx](https://stellar.expert/explorer/testnet/tx/df8067a7e32ebdace3c102e18c3f3813c31988e73c18b16c04e6d831f47b0078)) |
+| Chatbot `next_token`, longest answer's last word / full 80-token context | 362M / 390M, metered as Wasm in CI ([docs/CHAT.md](docs/CHAT.md#cost)) |
 | Limit per transaction | 400,000,000 instructions |
 | Wasm | 29,953 of 131,072 bytes |
 
@@ -340,6 +356,9 @@ being extended to 30 days. They only have to live until settlement, about five m
 contracts/net/         the network: two trained hidden layers, learning output, no_std
                        weights.rs is generated from experiments/weights.json
 contracts/pool/        the Soroban pool: swap, settle, run_model, liquidity, events, 14 tests
+contracts/chat-model/  the chatbot's integer transformer, no_std, weights.bin compiled in
+contracts/chat/        the chatbot contract: next_token, reply, live (reads the pool), model
+training/chat/         the chatbot's questions and answers, spec (model.py), training, export, check
 training/              train.py; testnet trades exported from events; mainnet/ fetches and
                        featurizes Stellar's XLM/USDC pool exactly as the contract would
 experiments/net.py     the spec, and the golden vectors every copy is tested against
@@ -350,6 +369,7 @@ dashboard/             the console: React, reads the pool from Stellar testnet, 
 relay/                 fee-sponsor relay for passkey wallets: pool calls and wallet creation only
 site/                  the hosted site: landing at /, console build at /dashboard/
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
+scripts/deploy-chat.sh      plan-then-deploy for the chatbot contract
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 SUBMISSION.md          hackathon submission text
@@ -361,9 +381,11 @@ SUBMISSION.md          hackathon submission text
 |---|---|---|
 | Network crate | `cargo test -p plasticity-net` | 6 |
 | Pool contract | `cargo test -p plasticity-pool` | 14 |
+| Chatbot network crate (vs the spec) | `cargo test -p plasticity-chat-model` | 4 |
+| Chatbot contract (incl. the Wasm cost check in CI) | `cargo test -p plasticity-chat` | 6 |
 | Agents (incl. the audit's network vs the spec) | `cd agents && npm test` | 4 |
-| Console (its network vs the spec) | `cd dashboard && npm test` | 1 |
-| **Total** | | **25** |
+| Console (its network and chatbot copy vs the spec) | `cd dashboard && npm test` | 4 |
+| **Total** | | **38** |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all four suites, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.
@@ -376,7 +398,7 @@ Full steps are in [docs/BUILD.md](docs/BUILD.md).
 ```bash
 git clone https://github.com/subheeksh5599/plasticity && cd plasticity
 
-cargo test --workspace                       # network crate + pool contract (20 tests)
+cargo test --workspace                       # network, pool, chatbot crate and contract (30 tests)
 stellar contract build --package plasticity-pool
 
 cd agents && npm ci && npm test              # the audit's network vs the spec
@@ -384,6 +406,7 @@ npm run verify && npm run audit              # read the live pool, no keys neede
 cd ../dashboard && npm ci && npm run dev     # the console on http://localhost:5174
 
 scripts/deploy-testnet.sh                    # prints the plan; --yes deploys a new pool on testnet
+scripts/deploy-chat.sh                       # prints the plan; --yes deploys the chatbot for that pool
 ```
 
 Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper, AI trader) and
@@ -394,6 +417,7 @@ Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper,
 | File | What it holds |
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
+| [docs/CHAT.md](docs/CHAT.md) | The on-chain chatbot: the integer transformer, tool tokens, checks, an earlier project mapping |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, all eight deployments, costs |
 | [SUBMISSION.md](SUBMISSION.md) | Copy-ready hackathon submission text and a five-minute judge's path |

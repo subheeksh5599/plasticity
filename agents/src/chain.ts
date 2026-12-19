@@ -21,6 +21,7 @@ export type Deployment = {
   deployedLedger: number;
   wasmSha256?: string;
   wasmBytes?: number;
+  chat?: { contract: string; wasmSha256: string; weightsSha256: string; deployedLedger: number };
 };
 
 export const deployment: Deployment = JSON.parse(

@@ -13,6 +13,8 @@ export type Deployment = {
   seed: { xlm: number; pusd: number; price: string };
   wasmSha256: string;
   wasmBytes: number;
+  /** The chatbot contract, once scripts/deploy-chat.sh has run. */
+  chat?: { contract: string; wasmSha256: string; weightsSha256: string; deployedLedger: number };
 };
 
 export const deployment = record as Deployment;

@@ -52,6 +52,7 @@ async function withRetry<T>(fn: () => Promise<T>, timeoutMs = 20_000): Promise<T
 export const addr = (a: string) => new Address(a).toScVal();
 export const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
 export const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
+export const u32s = (v: number[]) => xdr.ScVal.scvVec(v.map(u32));
 
 const READER = Keypair.random().publicKey();
 
@@ -61,8 +62,13 @@ export async function read<T>(method: string, ...args: xdr.ScVal[]): Promise<T> 
 
 /** A read by simulation, with the ledger the RPC node ran it against and the raw result. */
 export async function readAt<T>(method: string, ...args: xdr.ScVal[]): Promise<{ result: T; ledger: number; rawXdr: string; cpu: number | null }> {
+  return readFrom<T>(deployment.pool, method, ...args);
+}
+
+/** The same read against any contract, such as the chatbot. */
+export async function readFrom<T>(contract: string, method: string, ...args: xdr.ScVal[]): Promise<{ result: T; ledger: number; rawXdr: string; cpu: number | null }> {
   const tx = new TransactionBuilder(new Account(READER, "0"), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(new Contract(deployment.pool).call(method, ...args))
+    .addOperation(new Contract(contract).call(method, ...args))
     .setTimeout(30)
     .build();
   const sim = await withRetry(() => server.simulateTransaction(tx));
