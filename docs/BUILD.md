@@ -57,6 +57,22 @@ Every action prints with its explorer link and is appended to `agents/runs/<date
 | `arb` | every 8–15 s: if the pool is more than 35 bps off Reflector's price, quotes 80% of the trade back to that price and takes it only if the quoted fee still leaves a profit |
 | `keeper` | reads swap and settle events from the chain and settles every matured trade |
 
+### The AI trader
+
+```
+cd agents
+npm run ai                             # needs SECRET_AI, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL in .env
+scripts/ai-to-vps.sh                   # run it on the server under pm2 as plasticity-ai
+```
+
+Every 2–3 minutes it reads the pool and Reflector, asks the pool to quote six trades (sell or buy
+XLM, 10 / 50 / 150 XLM), and sends all of it to an OpenAI-compatible model, which answers with
+`trade <n>` or `wait` and a reason. Before acting it sends a commit transaction from its own
+account: a manage-data op with memo = SHA-256 of the decision record. Soroban calls cannot carry a
+memo, so the commit is a separate transaction. It can only take a trade the pool quoted, at the
+quoted size, with 1% slippage. Its feed (`/decisions`, `/status`) is read-only; the console's AI
+trader page hashes each record in the browser and compares it with the memo on Horizon.
+
 ## Check it
 
 ```

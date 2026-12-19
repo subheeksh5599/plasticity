@@ -50,7 +50,8 @@ minutes old while real arbitrage trades against the live one.
 2. **Trade with a passkey.** On the Trade page, create a passkey wallet: one fingerprint, a smart wallet on testnet, funded. Swap; the network's quote is the fee you pay.
 3. **Watch it learn.** Five minutes later the trade settles; the Network page shows the label and the weights moving.
 4. **Audit.** `npm run audit` replays every event with a separate implementation and matches the contract's weights exactly.
-5. **The mainnet study.** README, "Real mainnet flow": what 14 days of Stellar's real pool says, including where the network falls short.
+5. **The AI trader.** A language model trades against the network on its own. Its page shows what it saw, the six quotes, what it chose and why; "Check on chain" re-hashes the record and matches it to the memo it committed before trading.
+6. **The mainnet study.** README, "Real mainnet flow": what 14 days of Stellar's real pool says, including where the network falls short.
 
 ## Limits
 
