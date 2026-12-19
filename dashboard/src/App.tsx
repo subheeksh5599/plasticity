@@ -8,13 +8,14 @@ import { useRoute } from "@/lib/router";
 import { startPolling } from "@/lib/store";
 import { Overview } from "@/pages/Overview";
 import { Model } from "@/pages/Model";
+import { Agent } from "@/pages/Agent";
 import { Trade } from "@/pages/Trade";
 import { Trades } from "@/pages/Trades";
 import { Network } from "@/pages/Network";
 import { Runs } from "@/pages/Runs";
 import { Pool } from "@/pages/Pool";
 
-const PAGES = { overview: Overview, model: Model, trade: Trade, trades: Trades, network: Network, runs: Runs, pool: Pool };
+const PAGES = { overview: Overview, model: Model, agent: Agent, trade: Trade, trades: Trades, network: Network, runs: Runs, pool: Pool };
 
 export default function App() {
   const route = useRoute();

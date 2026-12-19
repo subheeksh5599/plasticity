@@ -6,7 +6,7 @@ import { TradesTable } from "@/components/trades-table";
 import { roleOf } from "@/lib/deployment";
 import { useApp } from "@/lib/store";
 
-type Filter = "all" | "toxic" | "benign" | "waiting" | "arb" | "noise";
+type Filter = "all" | "toxic" | "benign" | "waiting" | "arb" | "noise" | "ai";
 
 export function Trades() {
   const { trades, wallet } = useApp();
@@ -35,6 +35,7 @@ export function Trades() {
           { value: "waiting", label: "Waiting" },
           { value: "arb", label: "Arbitrage" },
           { value: "noise", label: "Noise" },
+          { value: "ai", label: "AI trader" },
         ]}
       />
       <Widget>
