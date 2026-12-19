@@ -60,7 +60,7 @@ export function Pool() {
               ))}
             </TableBody>
           </Table>
-          <p className="px-5 text-xs text-muted-foreground">Three noise traders trade at random. The arbitrage agent trades the pool back toward Reflector's price when the quoted fee still leaves a profit. The keeper settles matured trades; anyone can.</p>
+          <p className="px-5 text-xs text-muted-foreground">Three noise traders trade at random. The arbitrage agent trades the pool back toward Reflector's price when the quoted fee still leaves a profit. The keeper settles matured trades; anyone can. The AI trader is a language model that reads the pool's quotes and decides for itself; see the AI trader page.</p>
         </Widget>
         <Widget>
           <WidgetHeader title="What the contract refuses" />

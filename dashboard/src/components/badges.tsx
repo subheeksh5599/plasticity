@@ -7,7 +7,7 @@ export function OutcomeBadge({ t }: { t: Trade }) {
   return t.settle.label > 0 ? <StatusBadge tone="danger">Toxic</StatusBadge> : <StatusBadge tone="success">Benign</StatusBadge>;
 }
 
-const ROLE_TONE: Record<string, Tone> = { arb: "warning", noise: "neutral", you: "info", visitor: "info", keeper: "muted" };
+const ROLE_TONE: Record<string, Tone> = { arb: "warning", noise: "neutral", you: "info", visitor: "info", keeper: "muted", ai: "success" };
 
 export function RoleBadge({ trader, me }: { trader: string; me?: string | null }) {
   const r = roleOf(trader, me);
