@@ -45,7 +45,9 @@ export function FirstTrade() {
       const sent = await pk.poolCall<TradeRef>("swap", [addr(id), addr(deployment.tokenA.contract), i128(amount), i128((q.amount_out * 97n) / 100n)]);
       const landed = await read<{ fee_bps: number } | null>("trade", addr(id), u32(Number(sent.result.n))).catch(() => null);
       const fee = landed ? Number(landed.fee_bps) : q.fee_bps;
-      mark(3, "done", `trade #${sent.result.id} at ${fee} bps`);
+      // the fee is fixed when the swap lands, against the pool as it is then; other traders move it
+      // every few seconds, so say so when the charged fee differs from the quote
+      mark(3, "done", fee === q.fee_bps ? `trade #${sent.result.id} at ${fee} bps, as quoted` : `trade #${sent.result.id}: charged ${fee} bps (quoted ${q.fee_bps}; the pool moved before it landed)`);
       setDone({ id: Number(sent.result.id), fee, hash: sent.hash });
       void useApp.getState().refresh();
       void refreshWallet();

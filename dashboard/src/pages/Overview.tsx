@@ -94,7 +94,7 @@ export function Overview() {
         </Widget>
         <Widget>
           <WidgetHeader title="Pool vs Reflector" />
-          <WidgetValue value={`${dev} bps`} caption={p ? `${price(p[0])} vs ${price(p[1])} ${deployment.tokenB.code} per XLM` : ""} />
+          <WidgetValue value={`${dev} bps`} caption={p ? `${price(p[0])} vs ${price(p[1])} ${deployment.tokenB.code} per XLM. A wide gap means the fee is keeping arbitrage out: the arbitrage bot skips trades whose fee would eat its profit` : ""} />
         </Widget>
       </div>
 
