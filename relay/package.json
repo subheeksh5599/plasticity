@@ -1,0 +1,11 @@
+{
+  "name": "plasticity-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/relay.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\""
+  },
+  "dependencies": { "@stellar/stellar-sdk": "~17.5.0" },
+  "devDependencies": { "esbuild": "0.24.0", "typescript": "~5.9.0", "@types/node": "^22.0.0" }
+}
