@@ -3,7 +3,7 @@
 //! The model (`plasticity-chat-model`) is compiled into this contract: there is no server and
 //! no API key. `next_token` runs one forward pass and returns one token, so the console calls it
 //! by simulation, free, once per word, and shows the raw call and result for each one, the way
-//! onchAIn's Davinci demo calls its ByteChat contract with `eth_call`. `reply` writes up to 32
+//! onchAIn's Davinci demo calls its ByteChat contract with `eth_call`. `reply` writes up to 16
 //! tokens of an answer per call, for agents and other contracts.
 //!
 //! The model can answer "[price]", "[oracle]", "[trades]" or "[steps]". `live` reads those values
@@ -82,9 +82,9 @@ pub struct PoolNet {
     pub steps: u32,
 }
 
-/// Tokens one `reply` call writes at most. Measured in CI as Wasm: a 26-token prompt plus 32 new
-/// tokens stays well under 400M instructions.
-pub const MAX_REPLY: usize = 32;
+/// Tokens one `reply` call writes at most. A generated token costs about twice a prompt token (all
+/// of layer 2 plus the vocabulary projection), so 16 keeps a call well under 400M instructions.
+pub const MAX_REPLY: usize = 16;
 
 #[contracttype]
 enum Key {
