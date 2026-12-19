@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "verify": "node --experimental-strip-types src/verify.ts",
     "audit": "node --experimental-strip-types src/audit.ts",
+    "verify-deployment": "node --experimental-strip-types src/verify-deployment.ts",
     "export": "node --experimental-strip-types src/export.ts",
     "agents:forever": "while true; do node --env-file=.env --experimental-strip-types src/run.ts; echo \"agents exited ($?), restarting in 5 s\"; sleep 5; done"
   },

@@ -19,6 +19,8 @@ export type Deployment = {
   lp: string;
   agents: Record<string, string>;
   deployedLedger: number;
+  wasmSha256?: string;
+  wasmBytes?: number;
 };
 
 export const deployment: Deployment = JSON.parse(
