@@ -1,0 +1,107 @@
+# Plasticity: hackathon submission
+
+Copy-ready text for the submission form. Every figure links back to the README or
+[docs/EVIDENCE.md](docs/EVIDENCE.md), where its source and the command that reproduces it live.
+
+## Short description (100 characters max)
+
+```
+Plasticity: a Stellar pool whose fee is set by a neural network that learns on-chain.
+```
+
+## Links
+
+| | |
+|---|---|
+| Live site and console | https://plasticity-alpha.vercel.app (console at `/dashboard/`) |
+| Source | https://github.com/subheeksh5599/plasticity |
+| Pool contract (testnet, pool 8) | [`CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF`](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF) |
+| Passkey wallet swap | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
+| Demo video | *(add the link here)* |
+
+## Description
+
+On Stellar's biggest XLM/USDC pool, traders took 24 bps of every dollar traded from liquidity
+providers over two weeks in December 2026, measured against the price five minutes later:
+$1,997 on $833,038 of volume. A flat fee charges that flow the same as everyone else.
+
+Plasticity is a constant-product pool on Soroban whose fee is set per trade by an integer neural
+network inside the contract (64 inputs, hidden layers of 64 and 32 units, one output). The
+network reads its inputs from the chain, not from the caller: trade size against the reserve,
+distance from Reflector's price, recent movement, the trader's edge against the oracle, and the
+trader's toxic rate. Its score sets the fee: `min(1000, 30 + max(0, score) / 2)` bps.
+
+Sixty ledgers later (about five minutes) anyone can settle the trade, without a signature. The
+contract values the trade at Reflector's price, labels it toxic if the trader won at the pool's
+expense, and the output layer takes a learning step on that label in the same transaction. Nobody
+labels data by hand, and nobody holds an admin key: the hidden layers are compiled into the Wasm
+(their hash is readable through `model()`), and `settle` is the only path that changes the
+output layer. Anyone can also run the network on inputs of their own with `run_model`.
+
+Traders sign with a passkey. The console creates a Smart Account Kit wallet (OpenZeppelin smart
+accounts) with one fingerprint; a small relay pays the fees and can only sponsor wallet creation
+and calls into the pool, so it can never sign for the wallet.
+
+**Results.** On testnet pool 7 (331 swaps, 304 settles from our agents and visitors), trades that
+settled toxic paid 107 bps against 44 bps for benign ones, and the fees above the 30 bps base won
+back 125% of what toxic trades took. On 14 days of real mainnet flow, read-only, the network does
+**not** beat a guess yet: 58.2% against 57.9% for always guessing the majority on four held-out
+days. We say so on the landing page, in the console and in the README, with the reasons we can
+see.
+
+## How it's made
+
+- **Contracts (Rust, soroban-sdk 30).** `contracts/net` is the network as a `no_std` crate:
+  ternary hidden weights, integer biases, a hidden unit is two ANDs, two popcounts, an add and a
+  compare. `contracts/pool` is the pool: `swap`, `settle`, `quote`, `run_model`, liquidity,
+  events. A swap costs about 812,000 instructions with both hidden layers, 0.2% of the
+  400M-instruction limit. The Wasm is about 30 KB.
+- **Training (Python).** `training/train.py` trains the hidden layers with a straight-through
+  estimator, so what it measures is the exact integer network, on 18,277 mainnet trades and 776
+  testnet trades labelled by the contract's own rule. Settings were picked on validation; the
+  held-out sets were scored once. `experiments/net.py` is the spec; the Rust crate, the agents'
+  TypeScript copy and the console's copy are all tested against its golden vectors bit for bit.
+- **Mainnet study.** `training/mainnet/` fetches Stellar's XLM/USDC pool from Horizon and
+  computes, for each trade, exactly what the contract would have seen and how it would have
+  labelled it.
+- **Agents (TypeScript).** Three noise traders, an arbitrage agent working against Reflector's
+  price, a keeper that settles matured trades, and an AI trader (an OpenAI-compatible language
+  model) that commits a SHA-256 of each decision on chain as a memo before it trades.
+- **Audit and refusal checks.** `npm run audit` pages every swap and settle event and replays
+  every layer, score, fee and learning step with a separate implementation, then compares the
+  result with the contract's `net()`. `npm run verify` triggers each reachable refusal on the
+  live contract and passes only on the exact error.
+- **Console (React, Vite, stellar-sdk, Smart Account Kit).** Reads the pool from testnet in the
+  browser, runs the model on the contract, trades from a passkey wallet, shows each learning
+  step and the AI trader's checked decisions.
+- **Relay (Node).** Fee sponsor for passkey wallets; simulates in enforcing mode before paying,
+  so a bad passkey signature costs nothing.
+- **Tests.** 25: 6 network, 14 pool, 4 agents, 1 console. CI runs all of them, type-checks,
+  builds the console and fails if the Wasm reaches the size limit.
+
+## Why Stellar
+
+| Stellar part | Role |
+|---|---|
+| Soroban | Room for the network on every swap and a learning step on every settle |
+| Reflector | The oracle price the inputs and the settle label are measured against |
+| Smart Account Kit, OpenZeppelin smart accounts | Passkey wallets, no seed phrase, fee-sponsored |
+| Stellar Asset Contracts | XLM and the test dollar trade as standard tokens |
+| 5-second ledgers | A 60-ledger settle delay is about five minutes |
+
+## A judge's path, about five minutes
+
+1. Open the console's **Model** page and run "Arbitrage", then "Ordinary trade": the live
+   contract computes every layer and the fee, and the page's own copy agrees bit for bit.
+2. On **Trade**, create a passkey wallet and swap. The network's quote is the fee you pay.
+3. About five minutes later the trade settles; **Network** shows the label and the weights moving.
+4. `cd agents && npm ci && npm run audit` replays every event and matches the contract's weights.
+5. README, "Real mainnet flow": where the network falls short on real trades, and why.
+
+## Honest scope
+
+- Testnet only. Nothing is deployed or spent on mainnet; the mainnet study is read-only.
+- The testnet flow comes from agents we wrote plus visitors, not from a real market.
+- No edge on real mainnet flow yet. The contract can only see a five-minute oracle price.
+- Frozen hidden layers mean retraining needs a new pool; there is no upgrade path by design.
+- The AI trader's reasoning is committed on chain, but the model call runs off-chain.
