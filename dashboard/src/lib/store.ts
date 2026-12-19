@@ -32,6 +32,7 @@ type State = {
 };
 
 const KEY = "plasticity.testnet.wallet";
+let refreshing = false;
 const saved = (() => {
   try {
     const s = localStorage.getItem(KEY);
@@ -50,6 +51,9 @@ export const useApp = create<State>()((set, get) => ({
   setPasskey: (contractId) => { set({ passkey: contractId, pkBal: null }); void get().refreshWallet(); },
 
   refresh: async () => {
+    // one refresh at a time: two in flight read the same cursor and would add every new event twice
+    if (refreshing) return;
+    refreshing = true;
     try {
       const [reserves, price, net, config, ev] = await Promise.all([
         read<[bigint, bigint]>("reserves"),
@@ -58,10 +62,12 @@ export const useApp = create<State>()((set, get) => ({
         get().config ? Promise.resolve(get().config!) : read<Config>("config"),
         poolEvents(get().cursor),
       ]);
-      const settles = [...get().settles, ...ev.settles];
+      const seenS = new Set(get().settles.map((x) => `${x.trader}:${x.n}`));
+      const settles = [...get().settles, ...ev.settles.filter((x) => !seenS.has(`${x.trader}:${x.n}`))];
       const byKey = new Map(settles.map((s) => [`${s.trader}:${s.n}`, s]));
       const old = get().trades.map((t) => (t.settle ? t : { ...t, settle: byKey.get(`${t.trader}:${t.n}`) ?? null }));
-      const fresh = ev.swaps.map((s) => ({ ...s, settle: byKey.get(`${s.trader}:${s.n}`) ?? null })).reverse();
+      const seen = new Set(old.map((t) => t.id));
+      const fresh = ev.swaps.filter((x) => !seen.has(x.id)).map((s) => ({ ...s, settle: byKey.get(`${s.trader}:${s.n}`) ?? null })).reverse();
       set({
         reserves, price, config, chainError: null, loaded: true, latest: ev.latest, cursor: ev.cursor,
         net: { w: net.w.map(Number), bias: Number(net.bias), steps: Number(net.steps) },
@@ -69,6 +75,8 @@ export const useApp = create<State>()((set, get) => ({
       });
     } catch (e) {
       set({ chainError: (e as Error).message, loaded: true });
+    } finally {
+      refreshing = false;
     }
   },
 

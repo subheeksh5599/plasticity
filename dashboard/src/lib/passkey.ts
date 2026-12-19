@@ -46,15 +46,27 @@ export async function restore(): Promise<string | null> {
 /** Use a passkey already on this device (or synced to it). */
 export async function connect(): Promise<string> {
   const k = await kit();
-  await k.connectWallet({ prompt: true });
+  await k.connectWallet({ prompt: true }).catch((e) => { throw passkeyError(e); });
   if (!k.contractId) throw new Error("no wallet found for that passkey");
   return k.contractId;
 }
 
 /** New passkey + new smart wallet (fee paid by the relay), then test XLM and PUSD from its faucet. */
+/** Plain words for the browser's WebAuthn refusals, which otherwise read as nothing happening. */
+function passkeyError(e: unknown): Error {
+  const name = (e as { name?: string })?.name ?? "";
+  const msg = (e as Error)?.message ?? String(e);
+  if (name === "NotAllowedError" || /not allowed|timed out|cancel/i.test(msg)) {
+    return new Error("The passkey prompt was closed, timed out, or this tab was not in focus. Click the button again and approve the prompt.");
+  }
+  if (name === "SecurityError") return new Error("This browser refused a passkey for this site. Try Chrome, Safari or Edge, or use the quick test key below.");
+  return e instanceof Error ? e : new Error(msg);
+}
+
 export async function create(): Promise<string> {
   const k = await kit();
-  const r = await k.createWallet("Plasticity", "Plasticity trader", { autoSubmit: true });
+  if (typeof document !== "undefined" && !document.hasFocus()) window.focus();
+  const r = await k.createWallet("Plasticity", "Plasticity trader", { autoSubmit: true }).catch((e) => { throw passkeyError(e); });
   const contractId = r.contractId;
   const sub = (r as { submitResult?: { success: boolean; error?: { message?: string } } }).submitResult;
   if (sub && !sub.success) throw new Error(sub.error?.message ?? "the wallet was not deployed");

@@ -94,11 +94,15 @@ export function Trade() {
   const swap = () => step("Swap", async () => {
     if (!me || !quote) return;
     const args = [addr(me), addr(aIn ? A.contract : B.contract), i128(units), i128((quote.amount_out * 97n) / 100n)];
+    const quoted = quote.fee_bps;
     const sent = passkey ? await pk.poolCall<TradeRef>("swap", args) : await invoke<TradeRef>(wallet!, "swap", ...args);
+    // the fee is set when the swap lands, against the pool as it is then; read back what was charged
+    const landed = await read<{ fee_bps: number } | null>("trade", addr(me), u32(Number(sent.result.n))).catch(() => null);
+    const charged = landed ? Number(landed.fee_bps) : quoted;
     toast.add({
       type: "success",
-      title: `Trade #${sent.result.id} done at ${quote.fee_bps} bps`,
-      description: `It settles in about ${Math.round(((config?.settle_ledgers ?? 60) * 5) / 60)} minutes. The keeper, or you, can settle it then.`,
+      title: `Trade #${sent.result.id} done: fee charged ${charged} bps`,
+      description: `${charged !== quoted ? `Quoted ${quoted} bps; the pool moved before your swap landed, and the network priced it again at ${charged}. ` : ""}It settles in about ${Math.round(((config?.settle_ledgers ?? 60) * 5) / 60)} minutes. The keeper, or you, can settle it then.`,
       actionProps: { children: "Explorer", onClick: () => window.open(txUrl(sent.hash), "_blank") },
     });
     void useApp.getState().refresh();
@@ -190,6 +194,7 @@ export function Trade() {
                 <>
                   <span>You get <span className="num font-medium">{fmt(quote.amount_out, 4)} {aIn ? "PUSD" : "XLM"}</span> at a fee of <span className="num font-medium">{quote.fee_bps} bps</span>.</span>
                   {worth !== null && <span className="text-muted-foreground">Score {quote.score}. Your edge against Reflector’s price before the fee: {quote.edge_bps} bps.</span>}
+                  <span className="text-xs text-muted-foreground">Live quote. Other traders move the pool every few seconds, so it changes; the fee is fixed when your swap lands, and the toast shows what was charged.</span>
                 </>
               ) : (
                 <span className="text-muted-foreground">{quoteErr ?? "Enter an amount to see the network's quote."}</span>
