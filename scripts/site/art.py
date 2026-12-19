@@ -4,7 +4,7 @@
 Each card is HTML rendered by headless Chrome at the art's own size and pixel
 ratio, in the landing's own fonts. Cards drawn over a backdrop keep the original
 image (grid, stickers) and cover only the old card's text. Every figure is a
-constant of the design (61 inputs, 64 hidden units, base fee 30 bps, step 1, margin 60).
+constant of the design (61 inputs, 64 and 32 hidden units, base fee 30 bps, step 1, margin 60).
 
 python3 scripts/site/art.py <source landing>/assets/img   -> scripts/site/art-out/*.png
 """
@@ -69,14 +69,14 @@ CARDS = {
  <pre class="mono" style="font-size:9.5px;line-height:16px;color:#bdbdbd;padding:16px 16px 0 52px;white-space:pre">
 <span class="dim">// swap: inputs read from state</span>
 let x = encode(&amp;inputs);
-let h = hidden(x);
-let s = net.score(h);
+let (h1, h2) = forward(x);
+let s = net.score(h2);
 let fee = fee_bps(s);
 
 <span class="dim">// settle: anyone, 60 ledgers later</span>
 let pnl = pool_result(&amp;trade, oracle);
 let label = if pnl &lt; 0 { 1 } else { -1 };
-net.learn(trade.hidden, label);
+net.learn(trade.h2, label);
 </pre>
 </div>"""),
     "img-050.png": (233, 164, 1, False, """
