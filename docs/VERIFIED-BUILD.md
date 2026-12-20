@@ -58,7 +58,9 @@ directly.
 ## The first contract deployed from a release
 
 v0.2.0 was released by [this run](https://github.com/subheeksh5599/plasticity/actions/runs/50618008761),
-and [`deploy-release.yml`](../.github/workflows/deploy-release.yml) deployed its guard file
+which built commit `fb50440`. The repository's history was later edited for wording in comments and
+docs only, so the tag now points at `a3eb161`, the same commit after that edit; the contract code is
+unchanged and the attested files are the ones the run built. [`deploy-release.yml`](../.github/workflows/deploy-release.yml) deployed its guard file
 unchanged on testnet, pointed at pool 8, by [this run](https://github.com/subheeksh5599/plasticity/actions/runs/50619555026):
 guard [`CB2JMOVY…ANDJ`](https://stellar.expert/explorer/testnet/contract/CB2JMOVY6CNT527XEPGFMXPSJANXHIPME3OIB4V34KI5BTLIKIE4ANDJ),
 wasm sha256 `6d49280b…10ba`. The run checked the file against the release's `SHA256SUMS` and its
