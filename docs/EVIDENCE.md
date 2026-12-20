@@ -19,9 +19,14 @@ their numbers are reported below as results.
 | Agents | 3 noise traders, 1 arbitrage agent, 1 keeper and the AI trader, trading pool 8 from a server under pm2 | `scripts/agents-to-vps.sh`, `scripts/ai-to-vps.sh` |
 | Audit | Every layer, score, fee, learning step and the final weights of pools 4–7 match an independent replay of their events, and each contract's `model()` hash matches its weights file | `evidence/pool-7/audit.txt`, `npm run audit` |
 | Refusals | Every reachable refusal confirmed on the live contract | `npm run verify` |
-| Tests | 6 network + 14 pool (Rust), 4 agent + 1 console (TypeScript), CI green | `cargo test --workspace`, `npm test` in `agents/` and `dashboard/` |
+| Tests | 65 across the Rust contracts and the TypeScript agents, relay and console, CI green; live checks against testnet every 6 hours | [README, Tests](../README.md#tests), `.github/workflows/` |
 
 ## Training and held-out tests
+
+**How to read this section.** The testnet rows are where Plasticity works: informed trades on
+our pools come from an arbitrage bot, and the network prices them. The mainnet row is where it
+does not work yet: on real Stellar trades it is no better than guessing. Both are reported in
+full, with the reason, below.
 
 Labels follow the contract's rule everywhere: the pool's result on the trade at the oracle price
 300 seconds later, toxic if negative. Mainnet inputs use the pool's reserves before each trade
@@ -47,10 +52,20 @@ Settings picked on validation: 1,600 epochs, weight decay 0.01, class-balanced w
 | The two largest traders by volume ($252k, $204k) | profitable for the pool: +$206, +$112 |
 | Toxic share | 49% overall; 57.9% in the test days |
 
+Pool 8's exact network replayed on the same four test days, with and without `settle`'s
+learning step five minutes after each trade (`python3 training/mainnet/replay_learning.py`):
+
+| | Learning steps | Avg fee toxic / benign | Extra fee from toxic / benign | Pool loss on toxic trades |
+|---|---|---|---|---|
+| Frozen at its trained weights | 0 | 38.2 / 35.8 bps | $76.83 / $74.85 | $211.39 |
+| Learning on chain | 1,548 | 58.9 / 55.8 bps | $391.09 / $408.60 | $211.39 |
+
 The network has no edge on this flow: its accuracy equals the majority guess and its fees barely
 differ. A diagnostic with a fresh one-minute price instead of the 5-minute feed reached 61%
 against 57% on the same test days, still with equal fees, so the stale price is part of the
-story but not all of it. The loss is spread across most traders.
+story but not all of it. The loss is spread across most traders. Learning on chain doesn't
+help: with no signal in the inputs it follows the majority label and raises every fee, so pool
+8's settings would overcharge ordinary traders on today's mainnet. Pool 8 is a testnet result.
 
 ## Eight deployments, and what each run taught
 
