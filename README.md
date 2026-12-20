@@ -19,6 +19,23 @@ A trading pool on Stellar that charges more to the traders who take money from i
 
 </div>
 
+## The thesis
+
+Most "on-chain AI" is a model on a server with a wallet, and you are asked to trust what it decides.
+In Plasticity the model is the contract. An integer neural network (64 → 64 → 32 → 1) is compiled
+into the pool's Wasm, reads its inputs from the chain at swap time, sets the fee in the same
+transaction, and learns from Reflector-priced labels when anyone settles a trade. No server sets a
+fee, the contract exports no admin or setter function, and every fee the pool has charged replays
+bit for bit from chain events: 6,495 swaps and 6,467 settles on 20 Dec. That part is done, and you
+can check it in [six calls](#verify-in-6-calls).
+
+What is still open is the economics: whether a learned fee wins back what informed traders take
+from liquidity providers. On our testnet pool, toxic trades paid 78 bps against 33 and the higher
+fees took back 60% of what they took. On real mainnet trades the network does not beat a guess yet,
+and [the results](docs/RESULTS.md#real-mainnet-flow) say why.
+
+## The problem it goes after
+
 **The problem.** When you put money into a trading pool, you earn a fee from everyone who trades
 against it. But some traders know the price is about to move (arbitrage bots, mostly) and they
 trade against you just before it does. On Stellar's biggest XLM/USDC pool, those trades took
@@ -114,6 +131,7 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 
 ## Table of contents
 
+- [The thesis](#the-thesis)
 - [Try it in two minutes](#try-it-in-two-minutes)
 - [Run it yourself](#run-it-yourself)
 - [What it did on the live pool](#what-it-did-on-the-live-pool)
@@ -121,7 +139,7 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 - [Live status](#live-status)
 - [Build timeline](#build-timeline)
 - [Built for](#built-for)
-- [Verify it yourself](#verify-it-yourself)
+- [Verify in 6 calls](#verify-in-6-calls)
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
 - [The network](#the-network)
@@ -179,30 +197,40 @@ work behind them is dated by the chain, which anyone can check:
 The [Build Your Bridge](https://demo.stellarpassport.xyz/hackathons/build-your-bridge-hackathon)
 hackathon, DeFi & Savings track. Submission text: [SUBMISSION.md](SUBMISSION.md).
 
-## Verify it yourself
+## Verify in 6 calls
 
-These checks also run every 6 hours on GitHub's machines against the live contracts
-([live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)): `verify-deployment`,
-`verify`, `audit` and `report`, with the output and `verification.testnet.json` kept on each run.
-
-Four read-only calls with the Stellar CLI, no funded account needed (`--send=no` simulates):
+Don't trust this README; check it. Read-only calls with the Stellar CLI against the live testnet
+contracts, each with what it must return. [`scripts/verify-in-6.sh`](scripts/verify-in-6.sh) runs
+all six and compares the answers to this repository, and the
+[live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml) run it every 6 hours.
 
 ```bash
 POOL=CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
-CHAT=CAOFM4VSHBANF6XUQHHSY5FSSXDDGY3WH6ZZ7D3QKHGFXCVQVE72K3WH
-stellar keys generate reader --network testnet --fund   # a throwaway testnet key; calls below send nothing
-call() { stellar contract invoke --network testnet --source-account reader --send=no --id "$@"; }
-call $POOL -- model     # shape and SHA-256 of the trained layers compiled into the Wasm
-call $POOL -- net       # the learning output layer now, and how many steps it has taken
-call $POOL -- price     # pool price and Reflector's price, 14 decimals
-call $CHAT -- model     # the chatbot's weights hash and the pool it reads
 GUARD=CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI
-call $GUARD -- pool     # the fee-capped swap points at pool 8
-call $GUARD -- check --trader $(stellar keys address reader) --token_in CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC --amount_in 100000000 --max_fee_bps 30
-                        # would a 10 XLM swap pass a 30 bps cap right now? fee, score, allowed
+stellar keys generate reader --network testnet --fund     # a throwaway key; nothing below is sent
+call() { stellar contract invoke --network testnet --source-account reader --send=no --id "$@"; }
 ```
 
-Then open the two guarded swaps: [refused](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) (failed, FeeAboveCap) and [allowed](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) (succeeded at the quoted fee).
+1. **The trained layers are in the contract.** `call $POOL -- model` returns `frozen_sha256`
+   `4dc19fe319466154969322a1d116ea60e5b38742be9edf57cf90bfc9ebc3b636`, the hash in
+   [`contracts/net/src/weights.rs`](contracts/net/src/weights.rs).
+2. **The code on chain is this repository's.** `stellar contract fetch --id $POOL --network testnet --out-file pool.wasm && sha256sum pool.wasm`
+   gives `febc9566…0f75`, the `wasmSha256` in [`deployments.testnet.json`](deployments.testnet.json).
+3. **No admin.** `stellar contract info interface --wasm pool.wasm` lists every function: `deposit`,
+   `withdraw`, `quote`, `swap`, `settle`, `run_model` and read-only getters. Nothing sets weights,
+   pauses or upgrades it; only `settle` changes the network.
+4. **It learns on chain.** `call $POOL -- net` returns the output layer and its `steps`: 819 on 20 Dec, and growing.
+5. **Another contract can act on its fee.** `call $GUARD -- pool` returns `$POOL`; then open the
+   [refused swap](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482)
+   (cap 86 bps, fee 87: failed, nothing moved) and the
+   [allowed one](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d)
+   (cap 87: swapped at 87), one ledger apart.
+6. **Every fee replays bit for bit.** `cd agents && npm ci && npm run audit` recomputes every
+   layer, score, fee, label and learning step from the pool's events and compares the final weights
+   with `net()`: all match.
+
+Also: `call $POOL -- price` (pool price beside Reflector's) and
+`call CAOFM4VSHBANF6XUQHHSY5FSSXDDGY3WH6ZZ7D3QKHGFXCVQVE72K3WH -- model` (the chatbot's weights hash).
 
 The commands below read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
 This output is from the first live-checks run, against pool 8 at ledger 6342500 on 20 Dec 2026:
