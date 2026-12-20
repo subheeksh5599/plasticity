@@ -1,0 +1,49 @@
+{
+  "curve": {
+    "base_bps": 30,
+    "threshold": 28,
+    "surcharge_bps": 70,
+    "chosen_on": "validation days",
+    "validation_saving_by_threshold_pct": {
+      "16": 20.52,
+      "20": 21.95,
+      "28": 24.86
+    }
+  },
+  "validation": {
+    "trades": 2777,
+    "current": {
+      "from_benign_usd": 33.239458370000015,
+      "from_toxic_usd": 44.039540989999985,
+      "avg_extra_bps": 4.448807611437315,
+      "flat_rise_from_benign_usd": 40.894052432068314,
+      "benign_pays_less_than_flat_pct": 18.718110842117753
+    },
+    "surcharge": {
+      "from_benign_usd": 49.413113400000015,
+      "from_toxic_usd": 74.85786559999993,
+      "avg_extra_bps": 7.1540480833675035,
+      "flat_rise_from_benign_usd": 65.76099552397798,
+      "benign_pays_less_than_flat_pct": 24.85954172943923
+    }
+  },
+  "test": {
+    "trades": 4394,
+    "pool_lost_to_toxic_usd": 211.387124,
+    "charged_share": 0.1948111060537096,
+    "current": {
+      "from_benign_usd": 74.84796999000008,
+      "from_toxic_usd": 76.82727520000002,
+      "avg_extra_bps": 4.958630512139521,
+      "flat_rise_from_benign_usd": 82.72741275989301,
+      "benign_pays_less_than_flat_pct": 9.524585028135867
+    },
+    "surcharge": {
+      "from_benign_usd": 114.08534340000013,
+      "from_toxic_usd": 131.22265520000022,
+      "avg_extra_bps": 8.019711622724557,
+      "flat_rise_from_benign_usd": 133.79702157767431,
+      "benign_pays_less_than_flat_pct": 14.7325238972011
+    }
+  }
+}

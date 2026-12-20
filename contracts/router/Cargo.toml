@@ -1,0 +1,19 @@
+[package]
+name = "plasticity-router"
+description = "A DEX-style router over Plasticity pools: asks each pool's network for its fee on a trade, routes to the best output under the trader's fee cap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+plasticity-pool = { path = "../pool" }
+plasticity-net = { workspace = true }

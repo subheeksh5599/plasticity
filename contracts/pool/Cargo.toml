@@ -10,6 +10,10 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 doctest = false
 
+[features]
+# Pool 9: the same contract with the surcharge fee curve (plasticity_net::surcharge_fee_bps).
+surcharge = []
+
 [dependencies]
 soroban-sdk = { workspace = true }
 plasticity-net = { workspace = true }

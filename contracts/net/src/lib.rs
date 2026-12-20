@@ -23,6 +23,12 @@ pub const CLAMP: i32 = 2000;
 pub const BIAS0: i32 = OUT_BIAS0;
 pub const BASE_FEE_BPS: u32 = 30;
 pub const MAX_FEE_BPS: u32 = 1000;
+/// Pool 9's fee curve (`surcharge_fee_bps`): trades the network scores at or above this pay
+/// `SURCHARGE_BPS` on top of the base fee. The threshold is the top 10% of scores on the
+/// validation days of the mainnet study (`training/mainnet/surcharge_pool.py`), chosen there
+/// because it left ordinary traders the largest saving against a flat fee rise.
+pub const SURCHARGE_SCORE: i32 = 28;
+pub const SURCHARGE_BPS: u32 = 70;
 
 /// Thermometer widths, in input order.
 pub const SIZE_BITS: u32 = 14;
@@ -172,6 +178,14 @@ pub fn fee_bps(score: i32) -> u32 {
     (BASE_FEE_BPS + score.max(0) as u32 / 2).min(MAX_FEE_BPS)
 }
 
+/// Pool 9's fee curve: the base fee, plus a flat surcharge on the trades the network ranks
+/// most toxic. On real mainnet flow the network's score ranks trades better than chance but
+/// rarely far above zero, so `fee_bps` (which rises only with the score itself) spreads its
+/// extra thinly; a step at the top of the ranking puts more of it on toxic trades.
+pub fn surcharge_fee_bps(score: i32) -> u32 {
+    if score >= SURCHARGE_SCORE { BASE_FEE_BPS + SURCHARGE_BPS } else { BASE_FEE_BPS }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -270,5 +284,38 @@ mod tests {
         assert!(w.w.iter().all(|v| v.abs() <= CLAMP) && w.bias.abs() <= CLAMP);
         assert_eq!(fee_bps(i32::MAX), MAX_FEE_BPS);
         assert_eq!(fee_bps(i32::MIN), BASE_FEE_BPS);
+        assert_eq!(surcharge_fee_bps(i32::MAX), BASE_FEE_BPS + SURCHARGE_BPS);
+        assert_eq!(surcharge_fee_bps(SURCHARGE_SCORE - 1), BASE_FEE_BPS);
+    }
+
+    /// The held-out mainnet days, replayed through both fee curves in Rust with the starting
+    /// network pool 9 deploys, must give the totals the Python study wrote to
+    /// `evidence/pool9/mainnet-replay.json`.
+    #[test]
+    fn surcharge_curve_replays_the_mainnet_study() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let read = |p: &str| serde_json::from_slice::<serde_json::Value>(&std::fs::read(std::format!("{root}/{p}")).unwrap()).unwrap();
+        let ev = read("evidence/pool9/mainnet-replay.json");
+        let mut d: Vec<serde_json::Value> = read("training/mainnet/trades.json").as_array().unwrap().clone();
+        d.sort_by_key(|r| r["t"].as_i64().unwrap());
+        let end = d.last().unwrap()["t"].as_i64().unwrap();
+        let test: Vec<_> = d.iter().filter(|r| r["t"].as_i64().unwrap() > end - 4 * 86_400).collect();
+        assert_eq!(test.len() as u64, ev["test"]["trades"].as_u64().unwrap());
+        let w = Weights::default();
+        let (mut cur, mut sur) = ([0f64; 2], [0f64; 2]); // [benign, toxic] extra fees in USD
+        for r in &test {
+            let x: u64 = r["x"].as_str().unwrap().parse().unwrap();
+            let s = w.score(forward(x).1);
+            let usd = r["usd"].as_f64().unwrap();
+            let k = (r["label"].as_i64().unwrap() > 0) as usize;
+            cur[k] += (fee_bps(s) - BASE_FEE_BPS) as f64 / 1e4 * usd;
+            sur[k] += (surcharge_fee_bps(s) - BASE_FEE_BPS) as f64 / 1e4 * usd;
+        }
+        let near = |a: f64, b: &serde_json::Value| (a - b.as_f64().unwrap()).abs() < 1e-6;
+        let t = &ev["test"];
+        assert!(near(cur[0], &t["current"]["from_benign_usd"]) && near(cur[1], &t["current"]["from_toxic_usd"]), "current curve {cur:?}");
+        assert!(near(sur[0], &t["surcharge"]["from_benign_usd"]) && near(sur[1], &t["surcharge"]["from_toxic_usd"]), "surcharge curve {sur:?}");
+        assert_eq!(ev["curve"]["threshold"].as_i64().unwrap() as i32, SURCHARGE_SCORE);
+        assert_eq!(ev["curve"]["surcharge_bps"].as_u64().unwrap() as u32, SURCHARGE_BPS);
     }
 }

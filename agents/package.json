@@ -14,7 +14,8 @@
     "verify-deployment": "node --experimental-strip-types src/verify-deployment.ts",
     "export": "node --experimental-strip-types src/export.ts",
     "agents:forever": "while true; do node --env-file=.env --experimental-strip-types src/run.ts; echo \"agents exited ($?), restarting in 5 s\"; sleep 5; done",
-    "guard-proof": "node --experimental-strip-types src/guard-proof.ts"
+    "guard-proof": "node --experimental-strip-types src/guard-proof.ts",
+    "router-proof": "node --experimental-strip-types src/router-proof.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "~16.4.0"

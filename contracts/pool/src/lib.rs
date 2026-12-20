@@ -13,7 +13,13 @@
 //! `settle`, and only from a label the contract computes itself.
 #![no_std]
 
-use plasticity_net::{encode, fee_bps, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN, X_MASK};
+use plasticity_net::{encode, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN, X_MASK};
+// Pool 8 is this crate built as is: fee = 30 + score/2. Pool 9 is the same contract built with
+// `--features surcharge`: the same network, charging 30, or 30 + 70 on trades it scores >= 28.
+#[cfg(not(feature = "surcharge"))]
+use plasticity_net::fee_bps;
+#[cfg(feature = "surcharge")]
+use plasticity_net::surcharge_fee_bps as fee_bps;
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env,
     Symbol, Vec,
@@ -700,6 +706,17 @@ impl Pool {
         let cfg = config(&env);
         let (ra, rb) = reserves(&env);
         (if ra > 0 { pool_price(ra, rb) } else { 0 }, oracle_price(&env, &cfg))
+    }
+}
+
+/// Pool 9 only: the fee curve this build charges, so anyone can read it from the chain.
+#[cfg(feature = "surcharge")]
+#[contractimpl]
+impl Pool {
+    /// (base fee bps, score threshold, surcharge bps): a trade scored at or above the threshold
+    /// pays base + surcharge, every other trade pays the base.
+    pub fn fee_curve(_env: Env) -> (u32, i32, u32) {
+        (plasticity_net::BASE_FEE_BPS, plasticity_net::SURCHARGE_SCORE, plasticity_net::SURCHARGE_BPS)
     }
 }
 

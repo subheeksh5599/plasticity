@@ -545,3 +545,43 @@ fn deposit_then_withdraw_never_returns_more() {
         w.set_price(w.pool.price().0);
     }
 }
+
+// --- pool 9: built with `--features surcharge` -----------------------------------------
+// cargo test -p plasticity-pool --features surcharge surcharge_
+
+#[cfg(feature = "surcharge")]
+#[test]
+fn surcharge_pool_charges_the_base_or_base_plus_surcharge() {
+    use plasticity_net::{surcharge_fee_bps, BASE_FEE_BPS, SURCHARGE_BPS, SURCHARGE_SCORE};
+    let w = world();
+    assert_eq!(w.pool.fee_curve(), (BASE_FEE_BPS, SURCHARGE_SCORE, SURCHARGE_BPS));
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+
+    // an ordinary trade pays the base fee
+    let t = w.funded(1_000 * UNIT);
+    let q = w.pool.quote(&t, &w.a, &(100 * UNIT));
+    assert!(q.score < SURCHARGE_SCORE, "ordinary trade scored {}", q.score);
+    assert_eq!(q.fee_bps, BASE_FEE_BPS);
+
+    // a trader who keeps trading just before the oracle moves is scored past the threshold
+    // and pays the surcharge; every fee charged is exactly the curve applied to the score
+    let shark = w.funded(100_000 * UNIT);
+    let mut surcharged = 0;
+    for _ in 0..12 {
+        let q = w.pool.quote(&shark, &w.b, &(3_000 * UNIT));
+        let id = w.pool.swap(&shark, &w.b, &(3_000 * UNIT), &0);
+        let tr = w.pool.trade(&id.trader, &id.n).unwrap();
+        assert_eq!(tr.fee_bps, surcharge_fee_bps(tr.score));
+        assert_eq!((tr.fee_bps, tr.score), (q.fee_bps, q.score));
+        assert!(tr.fee_bps == BASE_FEE_BPS || tr.fee_bps == BASE_FEE_BPS + SURCHARGE_BPS);
+        surcharged += (tr.fee_bps > BASE_FEE_BPS) as u32;
+        let (pool_p, _) = w.pool.price();
+        w.set_price(pool_p * 105 / 100);
+        w.advance(SETTLE);
+        w.pool.settle(&id.trader, &id.n);
+        w.set_price(w.pool.price().0);
+    }
+    assert!(surcharged > 0, "the shark was never surcharged");
+    println!("surcharged {surcharged} of 12 informed trades");
+}
