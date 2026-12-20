@@ -19,7 +19,16 @@ export function Overview() {
   const { loaded, trades, settles, net, price: p, reserves, wallet, chainError } = useApp();
   const me = wallet?.publicKey() ?? null;
 
-  if (!loaded) return <Loading />;
+  if (!loaded) return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Overview" description="Reading every trade on the pool from Stellar testnet. The first load takes about 20 seconds; meanwhile you can make a trade." />
+      <Widget>
+        <WidgetHeader title="Make a real trade in one click" />
+        <div className="px-5"><FirstTrade /></div>
+      </Widget>
+      <Loading />
+    </div>
+  );
   if (chainError && !net) return <p className="text-sm text-destructive">Could not read Stellar testnet: {chainError}</p>;
 
   const settled = trades.filter((t) => t.settle);
