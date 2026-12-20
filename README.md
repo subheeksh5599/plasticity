@@ -18,6 +18,10 @@ caveats are [below](#results).
 
 **For judges: [the 2-minute path](JUDGES.md)** · **[Live console](https://plasticity-alpha.vercel.app/dashboard/)** · Demo video: *(link to add)* · [Every claim and its status](CLAIMS.md) · Everything in one page: [docs/DETAILS.md](docs/DETAILS.md)
 
+- **What it does:** a trading pool whose fee is set per trade by a neural network inside the contract, and which learns, on chain, from how each trade turned out five minutes later.
+- **How to run it:** open the [live console](https://plasticity-alpha.vercel.app/dashboard/) (Stellar testnet, nothing to install), or `cargo test --workspace` and `cd dashboard && npm ci && npm run dev` ([Run it yourself](#run-it-yourself)).
+- **Stellar tools:** **Reflector** prices every trade and judges it; **Passkey Kit smart wallets** let visitors trade with a fingerprint, fees paid; **Soroban** runs the network ([details](#stellar-tools-used)).
+
 ## The problem in numbers
 
 We read every trade of $1 or more on Stellar mainnet's main XLM/USDC pool from 5 to 19 Dec 2026 and
@@ -65,8 +69,16 @@ the higher fees charged back **60%** of what toxic trades took (65.47 of 108.71 
 
 ## Who it is for
 
-**Liquidity providers on Stellar AMMs.** In those two weeks the providers of Stellar's main XLM/USDC
-pool kept 6 of every 30 bps they charged. Plasticity charges the trades that cost them more, and
+**The real providers of Stellar's main XLM/USDC pool.** That is mainnet liquidity pool
+[`a468d41d…0088`](https://stellar.expert/explorer/public/liquidity-pool/a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088),
+the one measured above: a 30 bps constant-product pool, the same design as ours. In those two weeks
+its providers kept 6 of every 30 bps they charged. On the four held-out days alone, trades that left
+the pool worse off cost them **$211**; replayed through Pool 10's fee, those same trades would have
+paid **$379** more in fees, and everyone else **$158** more
+([evidence](evidence/pool10/mainnet-replay.json), field `test.side_fee`). That is a replay of their
+real trades, not money they received.
+
+**Liquidity providers on any Stellar AMM.** Plasticity charges the trades that cost them more, and
 leaves ordinary trades near the base fee. **DEX teams** (Soroswap, Aquarius, Phoenix) can give their
 pools a learned fee instead of a flat one, or route across Plasticity pools: the network's fee is a
 public contract call ([docs/INTEGRATE.md](docs/INTEGRATE.md)).
