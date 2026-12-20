@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { readFrom, u32, u32s } from "@/lib/chain";
 import { ChatModel, CTX, EOS, WEIGHTS_SHA256, fillTool, history, isTool, tokenText } from "@/lib/chat";
 import { contractUrl, deployment, short } from "@/lib/deployment";
-import { useMe } from "@/lib/store";
+import { useApp, useMe } from "@/lib/store";
+import { chainAnswer } from "@/lib/chain-answer";
 import { AI_FEED } from "@/pages/Agent";
 import { trainedMatch } from "@/lib/chat-route";
 import weightsUrl from "../../../contracts/chat-model/src/weights.bin?url";
@@ -36,6 +37,7 @@ export function Ask() {
   const liveAsked = useRef(false);
   const [oneCall] = useState(true);
   const me = useMe();
+  const storeTrades = useApp((s) => s.trades);
 
   const answerText = (t: Turn) => t.agent?.reply ?? t.tokens.map((id) => (isTool(id) ? fillTool(id, live) : tokenText(id))).join("").trim();
 
@@ -51,10 +53,18 @@ export function Ask() {
     try {
       const r = await fetch(`${AI_FEED}/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, visitor: me ?? undefined }) });
       const d = await r.json() as { reply?: string; tools?: ToolUse[]; model?: string; error?: string };
-      const agent: AgentAns = r.ok && d.reply ? { pending: false, reply: d.reply, tools: d.tools, model: d.model } : { pending: false, error: d.error ?? `error ${r.status}` };
+      if (!r.ok || !d.reply) throw new Error(d.error ?? `error ${r.status}`);
+      const agent: AgentAns = { pending: false, reply: d.reply, tools: d.tools, model: d.model };
       setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent } : t)));
-    } catch (e) {
-      setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, error: (e as Error).message } } : t)));
+    } catch {
+      // the agent's model is busy or unreachable: answer from the chain instead of showing an error
+      const recent = storeTrades.slice(0, 5).map((t) => ({ id: Number(t.id), fee_bps: Number(t.fee_bps), settled: t.settle ? (t.settle.label > 0 ? "toxic" : "benign") : "waiting" }));
+      try {
+        const a = await chainAnswer(upto[index].q, me, recent);
+        setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, ...a } } : t)));
+      } catch (e) {
+        setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, error: (e as Error).message } } : t)));
+      }
     }
   };
 
