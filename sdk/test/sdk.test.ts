@@ -3,7 +3,9 @@
 // checks the contract, function and argument encoding the SDK would send to testnet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Account, Address, Keypair, SorobanDataBuilder, Transaction, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import * as sdk from "../dist/index.js";
 import { Client as PoolSubpath } from "plasticity-sdk/pool";
@@ -230,4 +232,131 @@ test("minOut takes off the slippage allowance, rounding down", () => {
   assert.equal(sdk.minOut(999n, 1), 998n);
   assert.equal(sdk.minOut(5n, 0), 5n);
   assert.throws(() => sdk.minOut(1n, 10_001));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Boundaries, encodings and errors.
+
+const I128_MAX = 2n ** 127n - 1n;
+const noPython = spawnSync("python3", ["--version"]).status !== 0 && "python3 is not installed";
+
+test("fee rules at their exact thresholds", () => {
+  assert.deepEqual([-1, 0, 1, 2, 3, 1938, 1939, 1940, 1941].map(sdk.feeRules.pool8), [30, 30, 30, 31, 31, 999, 999, 1000, 1000]);
+  assert.deepEqual([-100, 0, 27, 28, 29, 5000].map(sdk.feeRules.pool9), [30, 30, 30, 100, 100, 100]);
+  assert.deepEqual([-1, 0, 1].map((s) => sdk.feeRules.pool10(s, true)), [30, 85, 85]);
+  assert.deepEqual([-1, 0, 1, 5000].map((s) => sdk.feeRules.pool10(s, false)), [30, 30, 30, 30], "no side hit, no surcharge");
+});
+
+test("pool 9's and pool 10's fee rules match the spec on fresh scores and side counts", { skip: noPython }, () => {
+  const fuzz = fileURLToPath(new URL("experiments/fuzz.py", root));
+  const f = JSON.parse(execFileSync("python3", [fuzz, "99", "300"], { encoding: "utf8", maxBuffer: 1 << 28 }));
+  for (const s of f.steps) {
+    assert.equal(sdk.feeRules.pool8(s.score), s.fee, `pool 8 at ${s.score}`);
+    assert.equal(sdk.feeRules.pool9(s.score), s.surcharge_fee, `pool 9 at ${s.score}`);
+    assert.equal(sdk.feeRules.pool10(s.score, s.side_hit), s.side_fee, `pool 10 at ${s.score}, hit ${s.side_hit}`);
+  }
+});
+
+test("minOut at the slippage limits, rounding down, on the largest amounts", () => {
+  assert.equal(sdk.minOut(123_456n, 10_000), 0n, "100% slippage accepts anything");
+  assert.equal(sdk.minOut(9_999n, 1), 9_998n, "9998.0001 rounds down");
+  assert.equal(sdk.minOut(1n, 1), 0n);
+  assert.equal(sdk.minOut(0n, 50), 0n);
+  assert.equal(sdk.minOut(I128_MAX, 0), I128_MAX);
+  assert.equal(sdk.minOut(I128_MAX, 50), (I128_MAX * 9_950n) / 10_000n, "no precision lost on a 128-bit amount");
+  for (const bad of [-1, 0.5, Number.NaN, 10_001, Infinity]) assert.throws(() => sdk.minOut(100n, bad), RangeError, String(bad));
+});
+
+test("swap amounts encode as i128 at 0, 1 and the i128 maximum", async () => {
+  for (const v of [0n, 1n, I128_MAX]) {
+    const { server, simulated } = fakeServer(() => ok(retval(sdk.poolClient(), "swap", { id: 1n, trader: TRADER, n: 0 })));
+    await sdk.buildSwap({ trader: TRADER, tokenIn: XLM, amountIn: v, minOut: v }, { server });
+    const c = call(simulated[0]);
+    assert.deepEqual(c.native.slice(2), [v, v]);
+    assert.deepEqual([c.args[2].switch().name, c.args[3].switch().name], ["scvI128", "scvI128"]);
+  }
+});
+
+test("an amount past i128 or a cap outside u32 is refused before anything is simulated", async () => {
+  const { server, simulated } = fakeServer(() => ok(xdr.ScVal.scvVoid()));
+  await assert.rejects(async () => sdk.buildSwap({ trader: TRADER, tokenIn: XLM, amountIn: I128_MAX + 1n, minOut: 0n }, { server }), /out of range/);
+  await assert.rejects(async () => sdk.guardCheck({ trader: TRADER, tokenIn: XLM, amountIn: 1n, maxFeeBps: -1 }, { server }), /out of range for U32/);
+  await assert.rejects(async () => sdk.guardCheck({ trader: TRADER, tokenIn: XLM, amountIn: 1n, maxFeeBps: 2 ** 32 }, { server }), /out of range for U32/);
+  await assert.rejects(async () => sdk.quoteFee({ trader: "GBAD", tokenIn: XLM, amountIn: 1n }, { server }), /address/i);
+  assert.equal(simulated.length, 0);
+});
+
+test("the fee cap encodes as u32 at 0 and the u32 maximum", async () => {
+  const verdict = { fee_bps: 30, score: 0, allowed: true, amount_out: 1n };
+  for (const cap of [0, 4_294_967_295]) {
+    const { server, simulated } = fakeServer(() => ok(retval(sdk.guardClient(), "check", verdict)));
+    await sdk.guardCheck({ trader: TRADER, tokenIn: XLM, amountIn: 1n, maxFeeBps: cap }, { server });
+    assert.equal(call(simulated[0]).native[3], cap);
+  }
+});
+
+test("a contract wallet trades with a separate payer as the source; a G account can name one too", async () => {
+  const wallet = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+  const payer = Keypair.random().publicKey();
+  const { server, simulated } = fakeServer(() => ok(retval(sdk.poolClient(), "swap", { id: 1n, trader: wallet, n: 0 })));
+  const tx = await sdk.buildSwap({ trader: wallet, tokenIn: XLM, amountIn: 1n, minOut: 0n }, { server, publicKey: payer });
+  assert.equal(tx.built!.source, payer);
+  const trader = call(simulated[0]).args[0];
+  assert.equal(trader.switch().name, "scvAddress");
+  assert.equal(Address.fromScVal(trader).toString(), wallet);
+  const g = await sdk.buildSwap({ trader: TRADER, tokenIn: XLM, amountIn: 1n, minOut: 0n }, { server, publicKey: payer });
+  assert.equal(g.built!.source, payer, "publicKey wins over the trader");
+});
+
+test("settle refused with NoMaturityPrice (12) comes back as that error, not a throw", async () => {
+  const { server } = fakeServer(() => ({ error: "HostError: Error(Contract, #12)" }));
+  const tx = await sdk.buildSettle({ trader: TRADER, n: 3 }, { server, publicKey: Keypair.random().publicKey() });
+  const r = tx.result as unknown as { isErr(): boolean; unwrapErr(): { message: string } };
+  assert.ok(r.isErr());
+  assert.match(r.unwrapErr().message, /no record yet \(or no longer\) for this trade's maturity time/);
+});
+
+test("every pool build's error table matches the Error enum in contracts/pool", async () => {
+  const src = readFileSync(new URL("contracts/pool/src/lib.rs", root), "utf8");
+  const enumBody = src.slice(src.indexOf("pub enum Error {"));
+  const declared = Object.fromEntries([...enumBody.slice(0, enumBody.indexOf("}")).matchAll(/(\w+) = (\d+),/g)].map((m) => [m[2], m[1]]));
+  const { Errors: pool9 } = await import("plasticity-sdk/pool9");
+  const { Errors: pool10 } = await import("plasticity-sdk/pool10");
+  for (const errors of [sdk.PoolErrors, pool9, pool10]) {
+    assert.deepEqual(Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, v.message])), declared);
+  }
+  assert.equal(sdk.PoolErrors[12].message, "NoMaturityPrice");
+  assert.deepEqual([sdk.RouterErrors[1].message, sdk.RouterErrors[2].message], ["NoPoolUnderCap", "NoPools"]);
+});
+
+test("the router's NoPoolUnderCap comes back as its error", async () => {
+  const { server } = fakeServer(() => ({ error: "HostError: Error(Contract, #1)" }));
+  const tx = await sdk.buildRoutedSwap({ trader: TRADER, tokenIn: XLM, amountIn: 1n, minOut: 0n, maxFeeBps: 30 }, { server });
+  assert.ok(tx.result.isErr());
+  assert.match(tx.result.unwrapErr().message, /cap/i);
+});
+
+test("the generated deployments record matches deployments.testnet.json field by field", () => {
+  const d = sdk.deployments;
+  assert.equal(d.network, deployments.network);
+  assert.equal(d.chat, deployments.chat.contract);
+  assert.deepEqual(d.oracle, { contract: deployments.oracle.contract, asset: deployments.oracle.asset, decimals: deployments.oracle.decimals });
+  assert.deepEqual(d.tokens, { XLM: deployments.tokenA.contract, PUSD: deployments.tokenB.contract, PUSDIssuer: deployments.tokenB.issuer });
+  assert.deepEqual(d.pool9FeeCurve, deployments.pool9.feeCurve);
+  assert.equal(sdk.TESTNET.rpcUrl, "https://soroban-testnet.stellar.org");
+  assert.equal(deployments.oracle.decimals, 14, "PRICE_ONE assumes a 14-decimal oracle");
+  assert.equal(sdk.PRICE_ONE, 10n ** 14n);
+});
+
+test("a client made for another contract id calls that contract", async () => {
+  const other = sdk.TESTNET.pool9!;
+  const { server, simulated } = fakeServer((tx) => {
+    const fn = call(tx).fn;
+    if (fn === "check") return ok(retval(sdk.guardClient(), "check", { fee_bps: 30, score: 0, allowed: true, amount_out: 1n }));
+    return ok(retval(sdk.routerClient(), "quotes", []));
+  });
+  await sdk.guardCheck({ trader: TRADER, tokenIn: XLM, amountIn: 1n, maxFeeBps: 40 }, { server, guard: other });
+  await sdk.routerQuotes({ trader: TRADER, tokenIn: XLM, amountIn: 1n }, { server, router: other });
+  assert.deepEqual(simulated.map((t) => call(t).contract), [other, other]);
+  assert.equal(sdk.pool10Client({ pool: other }).options.contractId, other);
 });
