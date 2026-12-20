@@ -7,10 +7,11 @@ name: pool10-run
 # accounts, no secrets. The recorded run is evidence/pool10/.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/pool10-run.yml
+    inputs:
+      arb_side:
+        description: "Which side the arbitrage agent trades: both, buy or sell (one-sided informed flow)"
+        required: false
+        default: both
 
 permissions:
   contents: read
@@ -42,6 +43,8 @@ jobs:
         working-directory: agents
       - name: Agents trade pool 10 for 45 minutes
         working-directory: agents
+        env:
+          ARB_SIDE: ${{ inputs.arb_side || 'both' }}
         run: timeout 45m bash -c 'while true; do npm run agents; sleep 5; done' || true
       - name: Keeper settles what matured
         working-directory: agents

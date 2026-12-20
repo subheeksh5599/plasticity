@@ -3,7 +3,9 @@
 //   noise-1..3  ordinary traders: random side, random size, random pauses
 //   arb         an arbitrage agent: trades the pool back to Reflector's price whenever that
 //               is profitable after the fee the network quotes it. This is the informed flow
-//               the network has to learn to charge for.
+//               the network has to learn to charge for. ARB_SIDE=buy (or sell) makes it trade
+//               only when it would buy (or sell) XLM: informed flow on one side of the market,
+//               the regime pool 10's side-rate fee is built for. Default: both sides.
 //   keeper      settles every matured trade, so the network learns. Anyone could run it.
 import { Keypair } from "@stellar/stellar-sdk";
 import { appendFileSync, mkdirSync } from "node:fs";
@@ -56,6 +58,9 @@ async function noise(name: string) {
   }
 }
 
+const ARB_SIDE = (process.env.ARB_SIDE ?? "both").toLowerCase();
+if (!["both", "buy", "sell"].includes(ARB_SIDE)) throw new Error(`ARB_SIDE must be both, buy or sell, not ${ARB_SIDE}`);
+
 async function arb() {
   const kp = key("arb");
   while (!stopping) {
@@ -65,6 +70,8 @@ async function arb() {
       const devBps = Number(((poolPrice > oracle ? poolPrice - oracle : oracle - poolPrice) * 10_000n) / oracle);
       if (devBps < 35) continue;
       const { aIn, amountIn } = tradeToPrice(ra, rb, oracle);
+      // a_in = selling XLM (token A); one-sided runs leave the other side's gaps alone
+      if ((ARB_SIDE === "buy" && aIn) || (ARB_SIDE === "sell" && !aIn)) continue;
       // trade most of the way; the quoted fee decides whether it still pays
       const size = (amountIn * 8n) / 10n;
       if (size <= 0n) continue;
