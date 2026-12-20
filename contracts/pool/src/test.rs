@@ -396,3 +396,152 @@ fn run_model_changes_nothing_and_records_an_event() {
     assert_eq!((m.n_in, m.h1, m.h2), (64, 64, 32));
     assert_eq!(m.frozen_sha256, soroban_sdk::String::from_str(&w.env, plasticity_net::FROZEN_SHA256));
 }
+
+// --- invariants under random use -------------------------------------------------------------
+//
+// A deterministic random walk of swaps, deposits, withdrawals, settles and oracle moves, with the
+// pool's books checked after every step. Seeded, so a failure reproduces.
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64*
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Value of one share, from the constant product: sqrt(ra * rb) per share, scaled by 1e12.
+fn per_share(w: &World) -> i128 {
+    let (ra, rb) = w.pool.reserves();
+    crate::isqrt(ra * rb) * 1_000_000_000_000 / w.pool.total_shares()
+}
+
+#[test]
+fn random_use_never_breaks_the_books() {
+    for seed in [1u64, 7, 42, 2026] {
+        let w = world();
+        let mut rng = Rng(seed);
+        let lps: std::vec::Vec<Address> = (0..3).map(|_| w.funded(10_000_000 * UNIT)).collect();
+        let traders: std::vec::Vec<Address> = (0..4).map(|_| w.funded(1_000_000 * UNIT)).collect();
+        w.pool.deposit(&lps[0], &(100_000 * UNIT), &(100_000 * UNIT));
+        let mut open: std::vec::Vec<(Address, u32, u32)> = std::vec::Vec::new(); // trader, n, ledger
+        let mut value = per_share(&w);
+        let (mut swaps, mut deposits, mut withdrawals, mut settles) = (0, 0, 0, 0);
+
+        for _ in 0..250 {
+            // the oracle drifts up to 1% a step and stays fresh
+            let (_, p) = w.pool.price();
+            let drift = rng.below(201) as i128 - 100; // -100..100 bps
+            w.set_price(p + p * drift / 10_000);
+            w.advance(1 + rng.below(4) as u32);
+            let (ra, rb) = w.pool.reserves();
+            let k_before = ra * rb;
+
+            match rng.below(10) {
+                0..=5 => {
+                    let t = &traders[rng.below(traders.len() as u64) as usize];
+                    let a_in = rng.below(2) == 0;
+                    let reserve = if a_in { ra } else { rb };
+                    let amount = 1 + (reserve * (1 + rng.below(200) as i128)) / 10_000; // up to 2% of the reserve
+                    let tin = if a_in { &w.a } else { &w.b };
+                    if let Ok(Ok(id)) = w.pool.try_swap(t, tin, &amount, &0) {
+                        let (ra2, rb2) = w.pool.reserves();
+                        assert!(ra2 * rb2 >= k_before, "seed {seed}: a swap shrank the constant product");
+                        open.push((id.trader, id.n, w.env.ledger().sequence()));
+                        swaps += 1;
+                    }
+                }
+                6 => {
+                    let lp = &lps[rng.below(lps.len() as u64) as usize];
+                    let a = (1 + rng.below(50_000) as i128) * UNIT;
+                    let b = a * rb / ra; // at the current ratio
+                    if b > 0 && w.pool.try_deposit(lp, &a, &b).is_ok() {
+                        deposits += 1;
+                    }
+                }
+                7 => {
+                    let lp = &lps[rng.below(lps.len() as u64) as usize];
+                    let mine = w.pool.shares(lp);
+                    let total = w.pool.total_shares();
+                    if mine > 0 && mine < total {
+                        let burn = 1 + (mine - 1) * rng.below(100) as i128 / 100;
+                        let (ta, tb) = (TokenClient::new(&w.env, &w.a).balance(lp), TokenClient::new(&w.env, &w.b).balance(lp));
+                        let (a, b) = w.pool.withdraw(lp, &burn);
+                        assert_eq!(TokenClient::new(&w.env, &w.a).balance(lp), ta + a);
+                        assert_eq!(TokenClient::new(&w.env, &w.b).balance(lp), tb + b);
+                        withdrawals += 1;
+                    }
+                }
+                _ => {
+                    let now = w.env.ledger().sequence();
+                    if let Some(i) = open.iter().position(|(_, _, at)| now >= at + SETTLE) {
+                        let (t, n, _) = open.remove(i);
+                        let before = w.pool.reserves();
+                        w.pool.settle(&t, &n);
+                        assert_eq!(w.pool.reserves(), before, "seed {seed}: settling moved money");
+                        settles += 1;
+                    }
+                }
+            }
+
+            // the pool holds exactly the reserves it records
+            let (ra, rb) = w.pool.reserves();
+            assert_eq!(TokenClient::new(&w.env, &w.a).balance(&w.pool.address), ra, "seed {seed}: token A books drifted");
+            assert_eq!(TokenClient::new(&w.env, &w.b).balance(&w.pool.address), rb, "seed {seed}: token B books drifted");
+            // every share is someone's
+            let held: i128 = lps.iter().map(|lp| w.pool.shares(lp)).sum();
+            assert_eq!(held, w.pool.total_shares(), "seed {seed}: shares don't add up");
+            // fees and rounding only ever add to what a share is worth
+            let v = per_share(&w);
+            assert!(v + 1 >= value, "seed {seed}: a share lost value ({value} -> {v})");
+            value = value.max(v);
+        }
+        println!("seed {seed}: {swaps} swaps, {deposits} deposits, {withdrawals} withdrawals, {settles} settles; value per share {value}");
+        assert!(swaps > 100 && deposits > 0 && withdrawals > 0 && settles > 0, "seed {seed}: the walk exercised every path");
+    }
+}
+
+#[test]
+fn a_round_trip_never_makes_money() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(1_000_000 * UNIT);
+    let mut rng = Rng(9);
+    for _ in 0..40 {
+        let amount = (1 + rng.below(5_000) as i128) * UNIT;
+        let a0 = TokenClient::new(&w.env, &w.a).balance(&t);
+        let got = w.pool.quote(&t, &w.a, &amount).amount_out;
+        w.pool.swap(&t, &w.a, &amount, &0);
+        w.pool.swap(&t, &w.b, &got, &0);
+        assert!(TokenClient::new(&w.env, &w.a).balance(&t) < a0, "A -> B -> A returned more than it took");
+        w.set_price(w.pool.price().0);
+    }
+}
+
+#[test]
+fn deposit_then_withdraw_never_returns_more() {
+    let w = world();
+    let first = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&first, &(100_000 * UNIT), &(100_000 * UNIT));
+    let mut rng = Rng(3);
+    for _ in 0..30 {
+        let lp = w.funded(10_000_000 * UNIT);
+        let (ra, rb) = w.pool.reserves();
+        let a = 1 + rng.below(1_000_000 * UNIT as u64) as i128;
+        let b = a * rb / ra + 1;
+        let shares = w.pool.deposit(&lp, &a, &b);
+        let (ga, gb) = w.pool.withdraw(&lp, &shares);
+        assert!(ga <= a && gb <= b, "got back ({ga}, {gb}) for ({a}, {b})");
+        // a few trades between rounds so the ratio moves
+        let t = w.funded(10_000 * UNIT);
+        w.pool.swap(&t, if rng.below(2) == 0 { &w.a } else { &w.b }, &(1 + rng.below(1_000) as i128 * UNIT), &0);
+        w.set_price(w.pool.price().0);
+    }
+}
