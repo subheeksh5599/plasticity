@@ -6,6 +6,7 @@
 
 [![Tests](https://img.shields.io/badge/tests-65%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
+[![Live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml/badge.svg)](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
@@ -43,15 +44,15 @@ Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Ste
 ## What it did on the live pool
 
 Pool 8 has run since 19 Dec on testnet, with three ordinary traders, an arbitrage bot, an AI
-trader and visitors ([report](evidence/pool-8-live/report.txt), [audit](evidence/pool-8-live/audit.txt)):
+trader and visitors. Figures from the live-checks run on 20 Dec ([report](evidence/pool-8-live/report.txt), [audit](evidence/pool-8-live/audit.txt)):
 
 | | |
 |---|---|
-| Trades | 1,833, of which 1,812 settled by the contract |
-| Average fee on trades that turned out toxic / benign | **79 bps / 33 bps** (0.79% / 0.33%) |
-| What toxic trades took from the pool | 36.96 PUSD |
-| How much of that the higher fees charged back | **58%** (21.56 PUSD above the flat 0.30%) |
-| Ordinary traders' fee | 36 bps on average: they mostly still pay the base 30 |
+| Trades | 5,794, of which 5,765 settled by the contract |
+| Average fee on trades that turned out toxic / benign | **78 bps / 33 bps** (0.78% / 0.33%) |
+| What toxic trades took from the pool | 108.71 PUSD |
+| How much of that the higher fees charged back | **60%** (65.47 PUSD above the flat 0.30%) |
+| Ordinary traders' fee | 37 bps on average: they mostly still pay the base 30 |
 
 On real mainnet trades the network **does not beat a guess yet** (58.2% against 57.9% on four
 held-out days): on testnet our arbitrage bot is easy to spot, real flow is not.
@@ -134,30 +135,58 @@ hackathon, DeFi & Savings track. Submission text: [SUBMISSION.md](SUBMISSION.md)
 
 ## Verify it yourself
 
-Both commands read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
-This output was recorded against live pool 8 on 19 Dec 2026 ([`evidence/pool-8-live/`](evidence/pool-8-live/)):
+These checks also run every 6 hours on GitHub's machines against the live contracts
+([live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)): `verify-deployment`,
+`verify`, `audit` and `report`, with the output and `verification.testnet.json` kept on each run.
+
+Four read-only calls with the Stellar CLI, no funded account needed (`--send=no` simulates):
+
+```bash
+POOL=CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+CHAT=CAOFM4VSHBANF6XUQHHSY5FSSXDDGY3WH6ZZ7D3QKHGFXCVQVE72K3WH
+stellar keys generate reader --network testnet --fund   # a throwaway testnet key; calls below send nothing
+call() { stellar contract invoke --network testnet --source-account reader --send=no --id "$@"; }
+call $POOL -- model     # shape and SHA-256 of the trained layers compiled into the Wasm
+call $POOL -- net       # the learning output layer now, and how many steps it has taken
+call $POOL -- price     # pool price and Reflector's price, 14 decimals
+call $CHAT -- model     # the chatbot's weights hash and the pool it reads
+```
+
+The commands below read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
+This output is from the first live-checks run, against pool 8 at ledger 6342500 on 20 Dec 2026:
 
 ```
-$ cd agents && npm ci && npm run verify
+$ cd agents && npm ci && npm run verify-deployment
+ok    deployed Wasm sha256 = deployments.testnet.json wasmSha256
+ok    model() frozen layers sha256 = experiments/weights.json
+ok    chat deployed Wasm sha256 = record chat.wasmSha256
+ok    chat model() weights sha256 = contracts/chat-model/src/meta.rs
+...
+PASS: 14/14 checks against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF at ledger 6342500
+```
+
+```
+$ npm run verify
 ok    settle a trade that does not exist: NoSuchTrade
 ok    swap a token the pool does not hold: UnknownToken
 ok    swap zero: BadAmount
 ok    ask more out than the pool gives: Slippage
 ok    withdraw shares you do not own: NotEnoughShares
 ok    settle #0 a second time: AlreadySettled
-ok    settle #1829 before its delay: TooEarly
-7/7 refusals confirmed against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+ok    settle #5790 before its delay: TooEarly
 ```
 
 ```
 $ npm run audit
-replayed 1831 swaps and 1810 settles (255 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
-both hidden layers recomputed from the input bits on 1831 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
-final output bias 0, weights -43..13; contract net(): bias 0, 255 steps
+replayed 5792 swaps and 5764 settles (748 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+both hidden layers recomputed from the input bits on 5792 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
+final output bias -3, weights -50..10; contract net(): bias -3, 748 steps
 every layer, score, fee, learning step and the final weights match the independent replay
 ```
 
-`verify` simulates each refused call against the deployed contract and passes only on the
+`verify-deployment` fetches each contract's Wasm by its id and hashes it against the record,
+then checks what the pool and the chat contract report about themselves (tokens, oracle, weights
+hashes, the pool the chat contract reads). `verify` simulates each refused call against the deployed contract and passes only on the
 exact error. `audit` pages every `swap` and `settle` event, recomputes both hidden layers from
 the input bits each swap emitted, checks the contract's `model()` hash against the weights file, replays scores, fees and learning steps with a separate
 TypeScript copy of the network ([`agents/src/net.ts`](agents/src/net.ts), tested bit for bit
