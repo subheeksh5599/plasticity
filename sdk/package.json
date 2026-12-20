@@ -1,0 +1,66 @@
+{
+  "name": "plasticity-sdk",
+  "version": "0.1.0",
+  "private": false,
+  "description": "TypeScript client for Plasticity on Stellar testnet: the pools whose fee is set by an on-chain neural network, the fee-capped swap guard and the router",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/subheeksh5599/plasticity.git",
+    "directory": "sdk"
+  },
+  "keywords": ["stellar", "soroban", "amm", "dex", "neural-network", "plasticity"],
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./pool": {
+      "types": "./dist/generated/pool.d.ts",
+      "default": "./dist/generated/pool.js"
+    },
+    "./pool9": {
+      "types": "./dist/generated/pool9.d.ts",
+      "default": "./dist/generated/pool9.js"
+    },
+    "./pool10": {
+      "types": "./dist/generated/pool10.d.ts",
+      "default": "./dist/generated/pool10.js"
+    },
+    "./guard": {
+      "types": "./dist/generated/guard.d.ts",
+      "default": "./dist/generated/guard.js"
+    },
+    "./router": {
+      "types": "./dist/generated/router.d.ts",
+      "default": "./dist/generated/router.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "generate": "scripts/generate.sh",
+    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run build --silent && tsc -p test/tsconfig.json",
+    "test": "npm run build --silent && node --experimental-strip-types --no-warnings=ExperimentalWarning --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "~16.4.0",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.9.3"
+  }
+}
