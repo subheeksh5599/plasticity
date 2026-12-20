@@ -2,7 +2,7 @@ import TRAINED from "./chat-topics.json" with { type: "json" };
 
 // The on-chain half answers only what it was trained on: every trained phrasing comes back word for
 // word, but off them the small model often answers a different question. Anything else goes to the agent.
-const norm = (q: string) => q.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\b(hey|hello|xork|please|ok|so)\b/g, " ").replace(/\s+/g, " ").trim();
+const norm = (q: string) => q.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\b(hey|hello|xork|please|ok|so)\b/g, " ").replace(/\s+/g, " ").trim();
 const TRAINED_SET = new Set((TRAINED as string[]).map(norm));
 const ORIGINAL = new Map((TRAINED as string[]).map((t) => [norm(t), t]));
 const words = (q: string) => new Set(norm(q).split(" ").filter(Boolean));

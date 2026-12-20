@@ -4,7 +4,7 @@ import {
   Account, Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Networks, Operation, TransactionBuilder,
   nativeToScVal, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
-import { deployment } from "./deployment";
+import { deployment } from "./deployment.ts";
 
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const HORIZON_URL = "https://horizon-testnet.stellar.org";
