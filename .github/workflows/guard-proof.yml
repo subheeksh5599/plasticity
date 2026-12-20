@@ -1,0 +1,50 @@
+name: guard-proof
+# Deploys the fee-capped swap contract on testnet against the live pool and records two real
+# swaps through it: one refused on chain (cap below the network's fee), one allowed (cap at the
+# fee). Testnet only, with fresh friendbot accounts; no secrets. Run it by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/guard-proof.yml
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Install stellar-cli
+        run: curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin stellar
+      - name: Build and deploy the guard, pointed at the live pool
+        run: |
+          stellar keys generate plas-deployer --network testnet --fund
+          stellar contract build --package plasticity-guard
+          WASM=target/wasm32v1-none/release/plasticity_guard.wasm
+          POOL=$(python3 -c 'import json; print(json.load(open("deployments.testnet.json"))["pool"])')
+          GUARD=$(stellar contract deploy --wasm "$WASM" --source plas-deployer --network testnet -- --pool "$POOL")
+          echo "guard $GUARD, wasm sha256 $(sha256sum "$WASM" | cut -d' ' -f1)"
+          stellar contract invoke --id "$GUARD" --network testnet --source plas-deployer --send=no -- pool
+          echo "GUARD=$GUARD" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agents/package-lock.json
+      - run: npm ci
+        working-directory: agents
+      - name: One swap refused on chain, one allowed
+        run: npm run guard-proof
+        working-directory: agents
+      - name: Summary
+        if: always()
+        run: |
+          { echo '## Guarded swaps on testnet'; echo '```json'; cat guard-proof.json 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat guard-proof.json 2>/dev/null || true
