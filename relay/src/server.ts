@@ -16,7 +16,7 @@
 // sponsor transaction at a time. Caps: RELAY_DAILY_CAP (default 2000), RELAY_FAUCET_DAILY_CAP (200).
 //
 //   node --env-file=.env dist/relay.mjs
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import {
   Address,
   BASE_FEE,
@@ -30,6 +30,7 @@ import {
 } from "@stellar/stellar-sdk";
 import deployment from "../../deployments.testnet.json" with { type: "json" };
 import { checkLimits, createMemoryStore, createTxLock, originAllowed, paused, rulesFor, type Route } from "./guard.ts";
+import { ACCOUNT_WASM, Refused, clientIp, parseBody, parseRelayCall, readBody, statusOf, type Sponsored } from "./policy.ts";
 
 const PASSPHRASE = Networks.TESTNET;
 const server = new rpc.Server(process.env.RPC_URL ?? "https://soroban-testnet.stellar.org");
@@ -37,12 +38,12 @@ const sponsor = Keypair.fromSecret(process.env.SPONSOR_SECRET!);
 const issuer = Keypair.fromSecret(process.env.ISSUER_SECRET!);
 const PORT = Number(process.env.PORT ?? 8798);
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "https://plasticity-alpha.vercel.app,http://127.0.0.1:4310,http://localhost:4310").split(",");
-export const ACCOUNT_WASM = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1"; // stellar-accounts v0.8.0
+export { ACCOUNT_WASM };
 const POOL = deployment.pool;
 const XLM = deployment.tokenA.contract;
 const PUSD = deployment.tokenB.contract;
-// trading, settling, running the model, and adding or removing liquidity: every call a visitor makes
-const POOL_FNS = new Set(["swap", "settle", "run_model", "infer", "deposit", "withdraw"]);
+// The pool's calls (src/policy.ts lists which) and transfers of the two tokens from a smart wallet.
+const SPONSORED: Sponsored = { pool: POOL, tokens: [XLM, PUSD] };
 const FAUCET_XLM = 200n * 10_000_000n;
 const FAUCET_PUSD = 2_000n * 10_000_000n;
 
@@ -52,12 +53,6 @@ const limits = createMemoryStore();
 // or two requests read the same sequence number and one fails on chain.
 const withTxLock = createTxLock();
 
-class Refused extends Error {
-  constructor(public code: string, message: string, public retryAfterSec?: number) { super(message); }
-}
-
-const STATUS: Record<string, number> = { INTERNAL: 500, FORBIDDEN: 403, RATE_LIMITED: 429, PAUSED: 503 };
-
 async function guard(route: Route, ip: string, address?: string) {
   const v = await checkLimits(limits, rulesFor(route, ip, address));
   if (!v.limited) return;
@@ -65,27 +60,6 @@ async function guard(route: Route, ip: string, address?: string) {
     ? "the relay has reached today's limit, try again tomorrow"
     : "too many requests from this wallet or network, try again later";
   throw new Refused("RATE_LIMITED", msg, v.retryAfterSec);
-}
-
-/** What the relay is willing to pay for. Throws Refused otherwise. */
-export function checkFunc(func: xdr.HostFunction): string {
-  const kind = func.type;
-  if (func.type === "hostFunctionTypeCreateContractV2") {
-    const exe = func.createContractV2.executable;
-    if (exe.type !== "contractExecutableWasm") throw new Refused("UNAUTHORIZED", "only smart-wallet deployments are sponsored");
-    const hash = Buffer.from(exe.wasmHash.toBytes()).toString("hex");
-    if (hash !== ACCOUNT_WASM) throw new Refused("UNAUTHORIZED", `wasm ${hash.slice(0, 12)}… is not the smart-account build`);
-    return "create smart wallet";
-  }
-  if (func.type === "hostFunctionTypeInvokeContract") {
-    const call = func.invokeContract;
-    const target = Address.fromScAddress(call.contractAddress).toString();
-    const fn = call.functionName.toString();
-    if (target === POOL && POOL_FNS.has(fn)) return `pool.${fn}`;
-    if ((target === XLM || target === PUSD) && fn === "transfer") return `token.transfer`;
-    throw new Refused("UNAUTHORIZED", `call ${fn} on ${target.slice(0, 8)}… is not sponsored`);
-  }
-  throw new Refused("UNAUTHORIZED", `${kind} is not sponsored`);
 }
 
 function submit(ops: xdr.Operation[], signers: Keypair[] = []) {
@@ -112,20 +86,9 @@ async function submitNow(ops: xdr.Operation[], signers: Keypair[]) {
   throw new Refused("TIMEOUT", `transaction ${sent.hash} not confirmed in time`);
 }
 
-async function relay(body: { func?: string; auth?: string[] }) {
-  if (typeof body.func !== "string" || !Array.isArray(body.auth)) throw new Refused("INVALID_PARAMS", "expected { func, auth }");
-  let func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[];
-  try {
-    func = xdr.HostFunction.fromXdr(body.func, "base64");
-    auth = body.auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64"));
-  } catch {
-    throw new Refused("INVALID_XDR", "func or auth is not valid XDR");
-  }
-  const what = checkFunc(func);
-  // The relay's own account must never be asked to authorize anything: it only pays the fee.
-  for (const a of auth) {
-    if (a.credentials.type === "sorobanCredentialsSourceAccount") throw new Refused("UNAUTHORIZED", "source-account auth is not allowed");
-  }
+async function relay(body: Record<string, unknown>) {
+  // checks the call against SPONSORED and refuses source-account auth: the relay only pays the fee
+  const { func, auth, what } = parseRelayCall(body, SPONSORED);
   const res = await submit([Operation.invokeHostFunction({ func, auth })]);
   console.log(new Date().toISOString(), "sponsored", what, res.hash);
   return res;
@@ -177,17 +140,9 @@ function send(res: ServerResponse, origin: string | undefined, status: number, b
   res.writeHead(status, h).end(JSON.stringify(body));
 }
 
-const readBody = (req: IncomingMessage) =>
-  new Promise<string>((ok, bad) => {
-    let s = "";
-    req.on("data", (c) => { s += c; if (s.length > 200_000) bad(new Refused("INVALID_PARAMS", "body too large")); });
-    req.on("end", () => ok(s));
-    req.on("error", bad);
-  });
-
 createServer(async (req, res) => {
   const origin = req.headers.origin;
-  const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+  const ip = clientIp(req.headers["x-forwarded-for"], req.socket.remoteAddress);
   if (req.method === "OPTIONS") return send(res, origin, 204, {});
   if (req.method === "GET" && req.url === "/health") {
     return send(res, origin, 200, { ok: true, sponsor: sponsor.publicKey(), pool: POOL, accountWasm: ACCOUNT_WASM });
@@ -197,22 +152,17 @@ createServer(async (req, res) => {
     if (paused()) throw new Refused("PAUSED", "the relay is paused right now; read-only pages still work");
     if (!originAllowed(origin, ORIGINS)) throw new Refused("FORBIDDEN", "this origin may not use the relay");
     const route: Route = req.url === "/faucet" ? "faucet" : "relay";
-    let body: Record<string, unknown>;
-    try {
-      body = JSON.parse((await readBody(req)) || "{}");
-    } catch (e) {
-      throw e instanceof Refused ? e : new Refused("INVALID_PARAMS", "body is not JSON");
-    }
+    const body = parseBody(await readBody(req));
     const address = route === "faucet" ? String(body.address ?? "") : undefined;
     await guard(route, ip, address);
-    const data = route === "faucet" ? await faucet(address!) : await relay(body as { func?: string; auth?: string[] });
+    const data = route === "faucet" ? await faucet(address!) : await relay(body);
     send(res, origin, 200, { success: true, data });
   } catch (e) {
     const code = e instanceof Refused ? e.code : "INTERNAL";
     const message = e instanceof Error ? e.message : String(e);
     const retryAfterSec = e instanceof Refused ? e.retryAfterSec : undefined;
     console.warn(new Date().toISOString(), req.url, code, message);
-    send(res, origin, STATUS[code] ?? 400, { success: false, code, error: message, message, retryAfterSec },
+    send(res, origin, statusOf(code), { success: false, code, error: message, message, retryAfterSec },
       retryAfterSec ? { "retry-after": String(retryAfterSec) } : {});
   }
 }).listen(PORT, "127.0.0.1", () => console.log(`relay on 127.0.0.1:${PORT}, sponsor ${sponsor.publicKey()}`));
