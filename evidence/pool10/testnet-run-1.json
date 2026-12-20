@@ -49,5 +49,6 @@
   "run": "https://github.com/subheeksh5599/plasticity/actions/runs/50598015803",
   "commit": "94d2eb1",
   "deployedLedger": 6345846,
-  "wasmSha256": "a7f3b49c3aed6a62beb786d493c9e4ae501095b62ff2424e11fe7c579ca271b4"
+  "wasmSha256": "a7f3b49c3aed6a62beb786d493c9e4ae501095b62ff2424e11fe7c579ca271b4",
+  "commitAfterHistoryEdit": "c20cabb"
 }

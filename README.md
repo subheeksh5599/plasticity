@@ -61,6 +61,13 @@ as harmless. Every setting was picked on earlier days, then scored once on the l
   The pool's own simulated market shows the same limit: with the informed trader on a random side each
   round, Pool 10 charged it 58 bps against 50 for noise, where pool 8's curve passes the test's 1.5x
   bar; the test states this rather than holding Pool 10 to that bar.
+- **A one-sided market, simulated on testnet** (run 3; not mainnet, not the replay): with the
+  arbitrage agent buying only, selling XLM into the pool became the toxic side (87% toxic, against 10%
+  for buys). Pool 10 surcharged **45 trades, all toxic, all sells, and no ordinary trade**
+  ([first one](https://stellar.expert/explorer/testnet/tx/b43de86d0e8ecb45176805bef9cb472c1276c70bbbfcf27e7dd6fe7a9c0041a9));
+  in the run's second half every toxic trade paid 85 bps and every benign one 30. It charged back 2.2%
+  of the loss, because most of it came from the pool drifting far from Reflector's price, more than a
+  55 bps surcharge recovers ([evidence](evidence/pool10/README.md)).
 - **The network alone does not beat a guess on mainnet** (58.2% right vs 57.9%), and learning on chain there raises everyone's fee.
 
 [Evidence](evidence/pool10/mainnet-replay.json) · rerun: `python3 training/mainnet/side_fee.py` · [every claim and its status](CLAIMS.md)
