@@ -82,7 +82,7 @@ pub trait PoolApi {
 ```
 
 A `quote` costs about the same as the network's forward pass inside a swap, a small fraction of
-the 400M-instruction limit (see the README's Cost table).
+the 400M-instruction limit (see the [Cost table](DETAILS.md#cost)).
 
 ## Calling it from a script or a page
 

@@ -19,7 +19,7 @@ their numbers are reported below as results.
 | Agents | 3 noise traders, 1 arbitrage agent, 1 keeper and the AI trader, trading pool 8 from a server under pm2 | `scripts/agents-to-vps.sh`, `scripts/ai-to-vps.sh` |
 | Audit | Every layer, score, fee, learning step and the final weights of pools 4–7 match an independent replay of their events, and each contract's `model()` hash matches its weights file | `evidence/pool-7/audit.txt`, `npm run audit` |
 | Refusals | Every reachable refusal confirmed on the live contract | `npm run verify` |
-| Tests | 65 across the Rust contracts and the TypeScript agents, relay and console, CI green; live checks against testnet every 6 hours | [README, Tests](../README.md#tests), `.github/workflows/` |
+| Tests | Every suite across the Rust contracts and the TypeScript agents, relay, console and SDK, CI green; live checks against testnet every 6 hours | [README, Tests](../README.md#tests), `.github/workflows/` |
 
 ## Training and held-out tests
 
