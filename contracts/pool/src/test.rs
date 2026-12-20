@@ -18,10 +18,18 @@ pub struct TestOracle;
 impl TestOracle {
     pub fn set(env: Env, price: i128) {
         env.storage().instance().set(&0u32, &(price, env.ledger().timestamp()));
+        let mut h: soroban_sdk::Vec<(i128, u64)> = env.storage().instance().get(&1u32).unwrap_or(soroban_sdk::Vec::new(&env));
+        h.push_back((price, env.ledger().timestamp()));
+        env.storage().instance().set(&1u32, &h);
     }
     pub fn lastprice(env: Env, _asset: Asset) -> Option<PriceData> {
         let v: Option<(i128, u64)> = env.storage().instance().get(&0u32);
         v.map(|(price, timestamp)| PriceData { price, timestamp })
+    }
+    /// The latest price set at or before `timestamp`, like Reflector's record for a time.
+    pub fn price(env: Env, _asset: Asset, timestamp: u64) -> Option<PriceData> {
+        let h: soroban_sdk::Vec<(i128, u64)> = env.storage().instance().get(&1u32).unwrap_or(soroban_sdk::Vec::new(&env));
+        h.iter().filter(|(_, t)| *t <= timestamp).last().map(|(price, timestamp)| PriceData { price, timestamp })
     }
     pub fn decimals(_env: Env) -> u32 {
         14
@@ -635,4 +643,69 @@ fn side_pool_surcharges_the_side_that_has_been_toxic() {
     assert_eq!(hit6, side_hits(b6.toxic, b6.all));
     assert!(!hit6, "six half-lives later the side is no longer surcharged: {b6:?}");
     let _ = SIDE_SURCHARGE_BPS;
+}
+
+// --- settlement timing: every trade is priced at its maturity ---------------------------
+
+/// A trade settled long after it matured is labelled from the price at maturity, so the
+/// same trade gets the same label and the same result whenever the keeper gets to it.
+#[test]
+fn a_late_settle_uses_the_price_at_maturity() {
+    let run = |late: u32| {
+        let w = world();
+        let lp = w.funded(1_000_000 * UNIT);
+        w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+        let t = w.funded(1_000 * UNIT);
+        let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
+        let tr = w.pool.trade(&id.trader, &id.n).unwrap();
+        assert_eq!(tr.timestamp, w.env.ledger().timestamp(), "the swap's time is stored with the trade");
+        w.advance(SETTLE);
+        w.set_price(PRICE_ONE * 90 / 100); // at maturity A is down 10%: the trader sold A in time
+        w.advance(late);
+        if late > 0 {
+            w.set_price(PRICE_ONE * 120 / 100); // later A is up 20%: at this price the trade looks benign
+        }
+        w.pool.settle(&id.trader, &id.n)
+    };
+    let on_time = run(0);
+    let late = run(500);
+    assert_eq!(on_time.label, 1, "A fell 10% by maturity: the pool lost, toxic");
+    assert!(on_time.pool_pnl < 0);
+    assert_eq!(late.label, on_time.label, "settling later does not change the label");
+    assert_eq!(late.pool_pnl, on_time.pool_pnl, "nor the pool's result");
+}
+
+/// Picking the moment to settle cannot pick the label: whatever happens to the price after
+/// maturity, the label is the same.
+#[test]
+fn the_keeper_cannot_choose_the_label() {
+    for after in [50, 80, 100, 130, 200] {
+        let w = world();
+        let lp = w.funded(1_000_000 * UNIT);
+        w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+        let t = w.funded(1_000 * UNIT);
+        let id = w.pool.swap(&t, &w.b, &(100 * UNIT), &0); // buys A
+        w.advance(SETTLE);
+        w.set_price(PRICE_ONE * 105 / 100); // A up 5% at maturity: the trader bought in time
+        w.advance(30);
+        w.set_price(PRICE_ONE * after / 100);
+        let s = w.pool.settle(&id.trader, &id.n);
+        assert_eq!(s.label, 1, "price {after}% after maturity: still labelled from maturity");
+    }
+}
+
+/// With no oracle record between the swap and its maturity, there is nothing honest to
+/// label it with: settle refuses, and a record that lands after maturity doesn't count.
+#[test]
+fn settle_needs_a_record_from_the_trades_own_window() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    w.advance(100); // 500 s: the last record is still fresh (max age 600) but older than the swap
+    let t = w.funded(1_000 * UNIT);
+    let id = w.pool.swap(&t, &w.a, &(100 * UNIT), &0);
+    w.advance(SETTLE + 1);
+    w.set_price(PRICE_ONE); // lands after maturity
+    assert_eq!(w.pool.try_settle(&id.trader, &id.n).unwrap_err().unwrap(), Error::NoMaturityPrice.into());
+    assert!(!w.pool.trade(&id.trader, &id.n).unwrap().settled, "nothing changed");
 }

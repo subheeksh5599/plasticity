@@ -20,10 +20,18 @@ pub struct TestOracle;
 impl TestOracle {
     pub fn set(env: Env, price: i128) {
         env.storage().instance().set(&0u32, &(price, env.ledger().timestamp()));
+        let mut h: soroban_sdk::Vec<(i128, u64)> = env.storage().instance().get(&1u32).unwrap_or(soroban_sdk::Vec::new(&env));
+        h.push_back((price, env.ledger().timestamp()));
+        env.storage().instance().set(&1u32, &h);
     }
     pub fn lastprice(env: Env, _asset: Asset) -> Option<PriceData> {
         let v: Option<(i128, u64)> = env.storage().instance().get(&0u32);
         v.map(|(price, timestamp)| PriceData { price, timestamp })
+    }
+    /// The latest price set at or before `timestamp`, like Reflector's record for a time.
+    pub fn price(env: Env, _asset: Asset, timestamp: u64) -> Option<PriceData> {
+        let h: soroban_sdk::Vec<(i128, u64)> = env.storage().instance().get(&1u32).unwrap_or(soroban_sdk::Vec::new(&env));
+        h.iter().filter(|(_, t)| *t <= timestamp).last().map(|(price, timestamp)| PriceData { price, timestamp })
     }
     pub fn decimals(_env: Env) -> u32 {
         14

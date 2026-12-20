@@ -13,6 +13,8 @@ export type TradeRef = { id: bigint; trader: string; n: number };
 export type Trade = {
   id: bigint; trader: string; n: number; a_in: boolean; amount_in: bigint; amount_out: bigint; fee_bps: number; score: number;
   hidden: bigint; ledger: number; settled: boolean;
+  /** Swap time in seconds; only pools built after settle moved to maturity pricing report it. */
+  timestamp?: bigint;
 };
 export type Settlement = { id: bigint; trader: string; n: number; pool_pnl: bigint; label: number; learned: boolean; bias: number };
 export type Config = { settle_ledgers: number; max_price_age: bigint; vol_window: number };

@@ -5,9 +5,12 @@
 //!   oracle, runs the network, charges the fee its score sets, and records the trade
 //!   together with the hidden units it lit.
 //! * `settle` may be called by anyone once `settle_ledgers` have passed. It prices the
-//!   trade at the oracle's current price: if the trader came out ahead at the pool's
-//!   expense the label is toxic (+1), otherwise benign (-1). The network learns from that
-//!   label in the same transaction, using the hidden units stored at swap time.
+//!   trade at the oracle's price at the trade's maturity time (swap time + the settle
+//!   delay, read with Reflector's historical `price(asset, timestamp)`), not at whatever
+//!   price is current when someone gets round to settling, so a late or picky keeper
+//!   cannot change the label. If the trader came out ahead at the pool's expense the
+//!   label is toxic (+1), otherwise benign (-1). The network learns from that label in
+//!   the same transaction, using the hidden units stored at swap time.
 //!
 //! No admin, no owner, no upgrade entry point. The network's weights change only through
 //! `settle`, and only from a label the contract computes itself.
@@ -72,6 +75,8 @@ const BPS: i128 = 10_000;
 const DAY: u32 = 17_280;
 const TTL_BUMP: u32 = 30 * DAY;
 const TTL_FLOOR: u32 = 7 * DAY;
+/// Nominal ledger close time. A trade's maturity is `settle_ledgers` of these after the swap.
+pub const LEDGER_SECONDS: u64 = 5;
 
 // ---------------------------------------------------------------------------
 // Oracle interface (Reflector's)
@@ -94,6 +99,9 @@ pub struct PriceData {
 #[contractclient(name = "OracleClient")]
 pub trait Oracle {
     fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
+    /// The record for `timestamp` (seconds). Reflector rounds it down to its resolution
+    /// (5 minutes) and returns the record stored there, or None.
+    fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData>;
     fn decimals(env: Env) -> u32;
 }
 
@@ -116,6 +124,8 @@ pub enum Error {
     TooEarly = 9,
     NotEnoughShares = 10,
     SameToken = 11,
+    /// The oracle has no record yet (or no longer) for this trade's maturity time.
+    NoMaturityPrice = 12,
 }
 
 #[contracttype]
@@ -153,6 +163,9 @@ pub struct Trade {
     /// Layer 2: the 32 units the output layer reads; settle learns on these.
     pub h2: u32,
     pub ledger: u32,
+    /// Ledger timestamp of the swap, in seconds. The trade is priced at maturity:
+    /// `timestamp + settle_ledgers * LEDGER_SECONDS`.
+    pub timestamp: u64,
     pub settled: bool,
 }
 
@@ -370,13 +383,43 @@ fn oracle_price(env: &Env, cfg: &Config) -> i128 {
     if p.price <= 0 || now.saturating_sub(p.timestamp) > cfg.max_price_age {
         panic_with_error!(env, Error::StaleOraclePrice);
     }
+    to_fixed(cfg, p.price)
+}
+
+/// A trade's maturity time: the swap's timestamp plus the settle delay.
+fn maturity(cfg: &Config, t: &Trade) -> u64 {
+    t.timestamp + cfg.settle_ledgers as u64 * LEDGER_SECONDS
+}
+
+/// Oracle price of token A in token B at a trade's maturity, as 14-decimal fixed point.
+///
+/// Reflector's `price(asset, ts)` returns the record for `ts` rounded down to its
+/// resolution. That record must be from at or after the swap (so the label never uses a
+/// price the trader already saw) and at most `max_price_age` before maturity. Otherwise
+/// the record isn't there yet, or no longer: refuse, and the keeper tries again later.
+fn oracle_price_at_maturity(env: &Env, cfg: &Config, t: &Trade) -> i128 {
+    let at = maturity(cfg, t);
+    let p = OracleClient::new(env, &cfg.oracle)
+        .price(&cfg.oracle_asset, &at)
+        .unwrap_or_else(|| panic_with_error!(env, Error::NoMaturityPrice));
+    if p.timestamp < t.timestamp || p.timestamp > at || at - p.timestamp > cfg.max_price_age {
+        panic_with_error!(env, Error::NoMaturityPrice);
+    }
+    if p.price <= 0 {
+        panic_with_error!(env, Error::StaleOraclePrice);
+    }
+    to_fixed(cfg, p.price)
+}
+
+/// An oracle price at the oracle's decimals, as 14-decimal fixed point.
+fn to_fixed(cfg: &Config, price: i128) -> i128 {
     let d = cfg.oracle_decimals;
     if d == 14 {
-        p.price
+        price
     } else if d < 14 {
-        p.price * 10i128.pow(14 - d)
+        price * 10i128.pow(14 - d)
     } else {
-        p.price / 10i128.pow(d - 14)
+        price / 10i128.pow(d - 14)
     }
 }
 
@@ -613,6 +656,7 @@ impl Pool {
             hidden: q.hidden,
             h2: q.h2,
             ledger: seq,
+            timestamp: env.ledger().timestamp(),
             settled: false,
         };
         // A trade only has to live until it is settled (settle_ledgers, minutes). It keeps the
@@ -641,8 +685,8 @@ impl Pool {
         if env.ledger().sequence() < t.ledger + cfg.settle_ledgers {
             panic_with_error!(&env, Error::TooEarly);
         }
-        let p = oracle_price(&env, &cfg);
-        // the pool's result on this trade, in token B, at the oracle price now
+        let p = oracle_price_at_maturity(&env, &cfg, &t);
+        // the pool's result on this trade, in token B, at the oracle price at maturity
         let pool_pnl = if t.a_in {
             t.amount_in * p / PRICE_ONE - t.amount_out
         } else {
@@ -798,3 +842,5 @@ impl Pool {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_reflector;

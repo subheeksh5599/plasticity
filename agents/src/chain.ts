@@ -37,6 +37,7 @@ export const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 export const POOL_ERRORS: Record<number, string> = {
   1: "BadAmount", 2: "UnknownToken", 3: "NoLiquidity", 4: "Slippage", 5: "NoOraclePrice",
   6: "StaleOraclePrice", 7: "NoSuchTrade", 8: "AlreadySettled", 9: "TooEarly", 10: "NotEnoughShares", 11: "SameToken",
+  12: "NoMaturityPrice",
 };
 
 export class ContractError extends Error {
