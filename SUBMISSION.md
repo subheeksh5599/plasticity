@@ -13,10 +13,14 @@ README or [docs/EVIDENCE.md](docs/EVIDENCE.md), where its source and the command
 | Ecosystem tools used | **Reflector** (the oracle every input and every settle label is measured against) and **Smart Wallets / passkeys** (Smart Account Kit on OpenZeppelin smart accounts, fee-sponsored) |
 | Bonus | Two ecosystem tools, which the challenge rewards |
 
-## Before the deadline (Dec 20; the page shows Dec 21, 02:59 UTC)
+## Before the deadline: Dec 21, 02:59 UTC (8:29 AM IST)
+
+Without these the entry can't place at all.
 
 - [ ] Every team member has a Stellar Passport builder profile with GitHub connected. The rules disqualify a team if anyone is missing one.
-- [ ] The repo is public and linked to the project on Stellar Passport.
+- [ ] The project is created on Stellar Passport under Build Your Bridge, track DeFi & Savings, with this repo linked. Check that it then shows on the hackathon's projects tab.
+- [ ] The repo is public.
+- [ ] The short description, description and links below are pasted in.
 - [ ] The demo video link is filled in below.
 
 ## Short description (100 characters max)
@@ -39,16 +43,26 @@ Plasticity: a Stellar pool whose fee is set by a neural network that learns on-c
 
 ## Description
 
-When you put money into a trading pool, you earn a fee from everyone who trades against it. But
-some traders know the price is about to move, mostly arbitrage bots, and trade against you just
-before it does. On Stellar's biggest XLM/USDC pool those trades took $1,997 from liquidity
-providers in two weeks of December 2026 (24 bps of $833,038 traded, measured against the price
-five minutes later). A flat fee charges them the same as everyone else.
+Take Ana (an example, not a real user): a freelancer in Buenos Aires paid in USDC on Stellar, who
+keeps her savings in dollars and could earn on them by providing liquidity to an XLM/USDC pool,
+a dollar-savings product that fits Argentina, Türkiye and much of APAC. When you provide
+liquidity you earn a fee from everyone who trades against the pool. But some traders know the
+price is about to move, mostly arbitrage bots, and trade against you just before it does. On
+Stellar's biggest XLM/USDC pool, providers earned $2,499 in fees in two weeks of December 2026
+and traders as a group took $1,997 of it back (24 bps of $833,038 traded, measured against the
+price five minutes later): providers kept 6 of every 30 bps. A flat fee charges the informed
+traders the same as everyone else.
 
 On our live testnet pool (pool 8, 5,794 trades by 20 Dec), trades that turned out toxic paid 78 bps
 on average against 33 bps for benign ones, and the higher fees charged back 60% of what toxic trades
-took from the pool, while ordinary traders mostly kept paying the base 30 bps. On real mainnet
-trades the network does not beat a guess yet, and the README says so.
+took from the pool, while ordinary traders mostly kept paying the base 30 bps.
+
+On real mainnet trades it does not work yet, and we say so up front: replayed on four held-out
+days, the network is right 58.2% of the time against 57.9% for a constant guess, and on-chain
+learning raises everyone's fee rather than separating them. The cause we can see is the price it
+reads: Reflector updates every five minutes, while real arbitrage trades within seconds. Until
+that changes, traders can cap their own fee with the fee-capped swap contract, which swaps only
+below the fee they name.
 
 Anyone can be the liquidity provider it protects: the console's Provide liquidity page deposits
 from a passkey wallet, shows your share of the pool, what each trade since you joined paid you,

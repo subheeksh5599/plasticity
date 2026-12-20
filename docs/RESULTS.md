@@ -42,6 +42,22 @@ The network does not separate real toxic trades from benign ones yet. Three reas
 2. **The contract sees an old price.** Reflector's feed updates every five minutes; real arbitrage trades against the live exchange price. With a fresh one-minute price the same network reaches 61% against 57%, still without separating fees.
 3. **On testnet, informed flow is easy to recognise.** Our arbitrage agent trades whenever the pool drifts from the oracle. That's why the testnet numbers are strong and why they don't transfer.
 
+**Learning on chain doesn't rescue it.** We replayed the same four days through pool 8's exact
+network with `settle`'s learning step after each trade's five minutes
+([`training/mainnet/replay_learning.py`](../training/mainnet/replay_learning.py)):
+
+| Pool 8's network on 4,394 mainnet trades | Avg fee toxic / benign | Extra fee from toxic / benign |
+|---|---|---|
+| Frozen at its trained weights | 38 / 36 bps | $76.83 / $74.85 |
+| Learning on chain, 1,548 steps | 59 / 56 bps | $391.09 / $408.60 |
+
+With no signal in its inputs, the learning rule follows the majority label (57.9% toxic in those
+days) and raises everyone's fee. That is the honest state: pool 8 works on testnet, where the
+informed flow is our arbitrage bot, and it would overcharge ordinary traders on today's mainnet.
+Until the inputs carry real signal (a fresher price than a five-minute feed is the first thing to
+try), a trader can cap their own fee with the
+[fee-capped swap](../docs/INTEGRATE.md).
+
 What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
 75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
 
