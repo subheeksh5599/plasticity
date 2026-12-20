@@ -1,0 +1,126 @@
+{
+  "network": "testnet",
+  "router": "CBZGXMTLCY2RI3KM6255KA4MDE5MW2SOQMLNC2G7ZUYGX62VOSIUIRBW",
+  "pools": {
+    "pool 8": "CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF",
+    "pool 9": "CBWBU3G2VD6NGWED7OWK46FZI2STGWJG577CNYSRDVCDMZMFGBCEFWYW"
+  },
+  "pool9": {
+    "feeCurve": {
+      "baseBps": 30,
+      "threshold": 28,
+      "surchargeBps": 70
+    },
+    "seed": {
+      "xlm": "1932075576",
+      "pusd": "227616501",
+      "depositTx": "https://stellar.expert/explorer/testnet/tx/4324214a4ce415675044711d76520a66dcac3df3bab1bcf7662710a5a99e9324",
+      "pusdBoughtOnPool8Tx": "https://stellar.expert/explorer/testnet/tx/56627f508d18b3842d4d411ecc74df2e098f99976d0500d66123dd4bc7e40e1d"
+    }
+  },
+  "deployer": "GCAYNHWVD7K7TD2DRUWDTZYAI3YCHEIBAY42B7FSX5HESY5TL54YG6ZX",
+  "trader": "GBEK244UGCEKQ3WH37OZSOU33X25M7V5O5YOIDNWCSTIOFX7HIGADUOM",
+  "ordinary": {
+    "what": "ordinary trade",
+    "amountIn": "20 XLM",
+    "capBps": 1000,
+    "quotedJustBefore": [
+      {
+        "pool": "pool 8",
+        "fee_bps": 30,
+        "score": -39,
+        "amount_out": "23169717"
+      },
+      {
+        "pool": "pool 9",
+        "fee_bps": 30,
+        "score": -48,
+        "amount_out": "21293572"
+      }
+    ],
+    "routedTo": "pool 8",
+    "feeBps": 30,
+    "score": -39,
+    "overCap": 0,
+    "poolRecordedFeeBps": 30,
+    "amountOut": "23169717",
+    "tradeId": "7071",
+    "tx": "69ce04d6fd1c557c43f173d6d4605b7b18bfe706d80caeb5e8632b7087f85eea",
+    "ledger": 6345604,
+    "link": "https://stellar.expert/explorer/testnet/tx/69ce04d6fd1c557c43f173d6d4605b7b18bfe706d80caeb5e8632b7087f85eea"
+  },
+  "refused": {
+    "capBps": 29,
+    "status": "FAILED",
+    "reason": "Error(Contract, #1)",
+    "tx": "a7c3f0dbc746f0dadf088f67405b4ce0e456fe2fa643a25261c408b5d0fa13fe",
+    "ledger": 6345605,
+    "link": "https://stellar.expert/explorer/testnet/tx/a7c3f0dbc746f0dadf088f67405b4ce0e456fe2fa643a25261c408b5d0fa13fe"
+  },
+  "push": {
+    "what": "pool 9 pushed off Reflector's price by selling XLM into it",
+    "amountIn": "30 XLM",
+    "feeBps": 30,
+    "score": -48,
+    "tx": "e6386ad18c4bcc87cbd0ef5cd1e1f1ed71848849befbee491f66db22a00258d4",
+    "link": "https://stellar.expert/explorer/testnet/tx/e6386ad18c4bcc87cbd0ef5cd1e1f1ed71848849befbee491f66db22a00258d4"
+  },
+  "capped": {
+    "what": "toward the oracle, capped at pool 8's fee (51 bps)",
+    "amountIn": "0.5792429 PUSD",
+    "capBps": 51,
+    "quotedJustBefore": [
+      {
+        "pool": "pool 8",
+        "fee_bps": 51,
+        "score": 43,
+        "amount_out": "49046192"
+      },
+      {
+        "pool": "pool 9",
+        "fee_bps": 100,
+        "score": 128,
+        "amount_out": "63103819"
+      }
+    ],
+    "routedTo": "pool 8",
+    "feeBps": 51,
+    "score": 43,
+    "overCap": 1,
+    "poolRecordedFeeBps": 51,
+    "amountOut": "49046192",
+    "tradeId": "7073",
+    "tx": "99c7d11c3ed6257686ea18b98d0d1f9454ef8f9498e0a4e772af85710bf56f2d",
+    "ledger": 6345607,
+    "link": "https://stellar.expert/explorer/testnet/tx/99c7d11c3ed6257686ea18b98d0d1f9454ef8f9498e0a4e772af85710bf56f2d"
+  },
+  "uncapped": {
+    "what": "toward the oracle, cap 1000",
+    "amountIn": "0.5792429 PUSD",
+    "capBps": 1000,
+    "quotedJustBefore": [
+      {
+        "pool": "pool 8",
+        "fee_bps": 69,
+        "score": 79,
+        "amount_out": "48875957"
+      },
+      {
+        "pool": "pool 9",
+        "fee_bps": 100,
+        "score": 128,
+        "amount_out": "63103819"
+      }
+    ],
+    "routedTo": "pool 9",
+    "feeBps": 100,
+    "score": 128,
+    "overCap": 0,
+    "poolRecordedFeeBps": 100,
+    "amountOut": "63103819",
+    "tradeId": "1",
+    "tx": "e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81",
+    "ledger": 6345608,
+    "link": "https://stellar.expert/explorer/testnet/tx/e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81"
+  }
+}

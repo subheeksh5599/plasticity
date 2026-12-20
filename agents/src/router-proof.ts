@@ -163,7 +163,7 @@ async function main() {
   const out = {
     network: "testnet", router: ROUTER, pools: { "pool 8": POOL8, "pool 9": POOL9 },
     pool9: { feeCurve: { baseBps: curve[0], threshold: curve[1], surchargeBps: curve[2] }, seed: { xlm: seedA, pusd, depositTx: link(dpt.hash), pusdBoughtOnPool8Tx: link(buy.hash) } },
-    trader: me,
+    deployer: dep, trader: me,
     ordinary, refused,
     push: { what: "pool 9 pushed off Reflector's price by selling XLM into it", amountIn: `${PUSH_XLM} XLM`, feeBps: Number(pushed.fee_bps), score: Number(pushed.score), tx: push.hash, link: link(push.hash) },
     capped, uncapped,

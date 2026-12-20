@@ -41,9 +41,6 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_router.wasm)
           echo "router wasm: $size bytes"
           test "$size" -lt 131072
-          # back to pool 8's build for anything after this step
-          stellar contract build --package plasticity-pool
-          echo "pool 8 build sha256: $(sha256sum target/wasm32v1-none/release/plasticity_pool.wasm | cut -d' ' -f1)"
       - name: Guard contract builds under the size limit
         run: |
           stellar contract build --package plasticity-guard

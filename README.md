@@ -6,7 +6,7 @@
 
 A trading pool on Stellar that charges more to the traders who take money from it.
 
-[![Tests](https://img.shields.io/badge/tests-65%20passing-16a34a)](#tests)
+[![Tests](https://img.shields.io/badge/tests-76%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
 [![Live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml/badge.svg)](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
@@ -100,9 +100,12 @@ bps). The main reason is the price it can see: Reflector updates every five minu
 arbitrage trades against the live exchange price within seconds. We also checked whether
 learning on chain would rescue it: it doesn't, it raises fees for everyone (59 vs 56 bps), so we
 would not deploy pool 8's settings on mainnet as they are. Its ranking does carry a little signal (area under
-the curve 0.60 on validation and on the held-out days): with a surcharge on its top-scored fifth
-of trades, ordinary traders would pay about 15% less than under a flat fee rise collecting the
-same. A small edge, not yet a fix. Until it does work, a trader can
+the curve 0.60 on validation and on the held-out days), and pool 8's curve spreads it thinly.
+[Pool 9](#one-router-two-networks-fees) runs the same network with a different curve, a flat
++70 bps on trades it scores 28 or more (threshold picked on validation): on the held-out days
+ordinary traders pay 14.7% less than under a flat fee rise collecting the same, against 9.5% with
+pool 8's curve, and a Rust test replays those days through the contract's fee function and gets
+the same totals. A small edge, not yet a fix. Until it does work, a trader can
 protect themselves with the [fee-capped swap](#build-on-it-the-network-from-another-contract):
 name the most you will pay, and the trade goes through below it or not at all.
 [The full mainnet study.](docs/RESULTS.md#real-mainnet-flow)
@@ -115,7 +118,7 @@ Each row: what Plasticity does with the tool, the contract, the exact code, and 
 |---|---|---|---|---|
 | **Reflector** (ecosystem tool) | Prices every trade's inputs at swap time and labels every trade five minutes later, toxic or benign, from which the network learns | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) (testnet, external prices, USD) | [`oracle_price`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L318-L334), [`settle`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L581-L618) | settle with learning [`12a213a7…`](https://stellar.expert/explorer/testnet/tx/12a213a72082cc5728b4265c571e66255d36fcf2e7e60636915d9c06d2677b70) |
 | **Passkey Kit / Smart Wallets** (ecosystem tool) | Every visitor trades from a Smart Account Kit wallet made with a fingerprint or face; our relay pays fees and cannot sign | [pool 8](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF), smart account Wasm `c514d35e…` | [`kit()`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/dashboard/src/lib/passkey.ts#L18-L31), [relay allow-list](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/relay/src/server.ts#L70-L89) | passkey-wallet swap [`4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
-| **Soroban** | The pool and its neural network, the fee-capped swap that calls it, and the chatbot transformer | [pool 8](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF), [fee-capped swap](https://stellar.expert/explorer/testnet/contract/CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI) | [`swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L526-L578), [guarded `swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/guard/src/lib.rs#L111-L123) | refused [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) / allowed [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
+| **Soroban** | The pool and its neural network, the fee-capped swap and the router that call it, and the chatbot transformer | [pool 8](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF), [pool 9](https://stellar.expert/explorer/testnet/contract/CBWBU3G2VD6NGWED7OWK46FZI2STGWJG577CNYSRDVCDMZMFGBCEFWYW), [fee-capped swap](https://stellar.expert/explorer/testnet/contract/CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI), [router](https://stellar.expert/explorer/testnet/contract/CBZGXMTLCY2RI3KM6255KA4MDE5MW2SOQMLNC2G7ZUYGX62VOSIUIRBW) | [`swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L526-L578), [guarded `swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/guard/src/lib.rs#L111-L123) | refused [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) / allowed [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
 
 Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Reflector prices every trade and every label, and every visitor trade is signed by a passkey smart wallet.
 
@@ -131,6 +134,30 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 |---|---|---|---|
 | 86 bps | 87 bps | **Failed on chain**, `Error(Contract, #1)` FeeAboveCap: nothing moved | [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) |
 | 87 bps | 87 bps | **Swapped** at exactly the quoted fee: trade #6136, 1.1789 PUSD out | [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
+
+### One router, two networks' fees
+
+A DEX router that splits flow across pools has to know what each pool charges. With Plasticity
+that is the network's decision for this trader and this trade, so
+[`contracts/router`](contracts/router/src/lib.rs) does what Soroswap's router or an aggregator
+would: it asks each pool's network for its fee (`quote`), drops pools above the trader's cap, and
+swaps on the one that pays out most, in the same transaction. On testnet it holds two pools for
+XLM/PUSD: pool 8, and **pool 9**, the same contract and starting network built with
+`--features surcharge` (fee 30, or 30 + 70 bps when the score is 28 or more; `fee_curve` reads it
+from the chain). A fresh trader's routed swaps on 20 Dec ([`evidence/pool9/`](evidence/pool9/router-proof.json),
+run by [`router-proof.yml`](.github/workflows/router-proof.yml)):
+
+| Trade | Cap | What each network quoted | Result | Transaction |
+|---|---|---|---|---|
+| 20 XLM, ordinary | 1000 bps | pool 8 deeper, both 30 bps | **Routed to pool 8** at 30 bps | [`69ce04d6…`](https://stellar.expert/explorer/testnet/tx/69ce04d6fd1c557c43f173d6d4605b7b18bfe706d80caeb5e8632b7087f85eea) |
+| 20 XLM | 29 bps | every pool above the cap | **Failed on chain**, `Error(Contract, #1)` NoPoolUnderCap: nothing moved | [`a7c3f0db…`](https://stellar.expert/explorer/testnet/tx/a7c3f0dbc746f0dadf088f67405b4ce0e456fe2fa643a25261c408b5d0fa13fe) |
+| 0.58 PUSD, buying XLM after pool 9 was pushed 25% below Reflector | 51 bps | pool 8: 51 bps (score 43); pool 9: **100 bps (score 128)** | **Routed to pool 8**, pool 9 left out by the cap: 4.90 XLM out | [`99c7d11c…`](https://stellar.expert/explorer/testnet/tx/99c7d11c3ed6257686ea18b98d0d1f9454ef8f9498e0a4e772af85710bf56f2d) |
+| the same | 1000 bps | the same | **Routed to pool 9** at 100 bps: the surcharge charged, and still 6.31 XLM out, the better price | [`e048258e…`](https://stellar.expert/explorer/testnet/tx/e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81) |
+
+The trade that pool 9 surcharged is the kind its network was trained to catch: buying back
+toward the oracle from a pool that is off it. Pool 9 holds about 193 XLM of seed liquidity and no
+agents trade it, so it shows the curve and the routing on chain, not live economics; its case is
+the [mainnet replay](docs/RESULTS.md#real-mainnet-flow).
 
 ## Table of contents
 
@@ -168,6 +195,8 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 | Site and console | Live: run the model on the contract, trade the pool from a passkey wallet, watch it learn | [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app/dashboard/#/model) |
 | Passkey wallets | Smart Account Kit (OpenZeppelin smart accounts). A wallet created, funded and swapping on testnet: the swap's authorization came from the passkey wallet, the fee from our relay | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
 | Fee-capped swap | Live on testnet, pointed at pool 8; one swap refused on chain and the same swap allowed one ledger later | [`CAFPWFPK…`](https://stellar.expert/explorer/testnet/contract/CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI), [`evidence/guard/`](evidence/guard/guard-proof.json) |
+| Pool 9 (surcharge curve) | Live on testnet: the pool contract built with `--features surcharge`, small seed, no agents; its curve picked and scored on mainnet days | [`CBWBU3G2…FWYW`](https://stellar.expert/explorer/testnet/contract/CBWBU3G2VD6NGWED7OWK46FZI2STGWJG577CNYSRDVCDMZMFGBCEFWYW), [`evidence/pool9/mainnet-replay.json`](evidence/pool9/mainnet-replay.json) |
+| Router | Live on testnet over pools 8 and 9; four routed swaps, one refused on chain | [`CBZGXMTL…IRBW`](https://stellar.expert/explorer/testnet/contract/CBZGXMTLCY2RI3KM6255KA4MDE5MW2SOQMLNC2G7ZUYGX62VOSIUIRBW), [`evidence/pool9/router-proof.json`](evidence/pool9/router-proof.json) |
 | Fee-sponsor relay | Live; sponsors only wallet creation and calls into the pool | [`relay/src/server.ts`](relay/src/server.ts), [`/health`](https://plasticity-relay.187.127.137.136.sslip.io/health) |
 | Price feed | Reflector testnet, XLM/USD, 5-minute updates | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Trading agents and keeper | Running against pool 8 on a server, under pm2 | [`agents/src/run.ts`](agents/src/run.ts), [`scripts/agents-to-vps.sh`](scripts/agents-to-vps.sh) |
@@ -177,7 +206,7 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 | Earlier live runs | Pools 1–7, 1,180 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
 | Independent audit | Pools 4–7 replayed from their events: every layer, score, fee, learning step and the final weights match; pool 8 checked live by `npm run audit` | [`evidence/pool-7/audit.txt`](evidence/pool-7/audit.txt) |
 | Refusals on the live contract | Each reachable error triggered and confirmed | `npm run verify` |
-| Tests | 65 passing, CI green; live checks against testnet every 6 hours | [Tests](#tests) |
+| Tests | 76 passing, CI green; live checks against testnet every 6 hours | [Tests](#tests) |
 
 ## Build timeline
 
@@ -194,6 +223,7 @@ work behind them is dated by the chain, which anyone can check:
 | 19 Dec 07:11 | Pool 8 (live): retrained on 18,277 mainnet trades, the trader's toxic rate as an input | [ledger 6328121](https://stellar.expert/explorer/testnet/ledger/6328121) |
 | 19 Dec | Passkey wallets and relay, the AI trader, the chat contract (12:15) | [`deployments.testnet.json`](deployments.testnet.json) |
 | 20 Dec | Fee-capped swap on testnet: a swap refused on chain, the same swap allowed | [ledgers 6343341–6343342](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
+| 20 Dec | Pool 9 (surcharge curve) and the router on testnet, routed swaps recorded | [ledgers 6345604–6345608](https://stellar.expert/explorer/testnet/tx/e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81) |
 
 ## Built for
 
@@ -320,6 +350,12 @@ against the same state, so the fee checked is the fee charged; above the cap, no
 holds no tokens and has no admin, and its tests run it against the real pool, including a trader
 whose toxic record has raised their fee. A DEX router, a vault or a lending market can read the
 network's verdict the same way: [docs/INTEGRATE.md](docs/INTEGRATE.md).
+
+[`contracts/router`](contracts/router/src/lib.rs) is the DEX-side example: it holds several
+Plasticity pools for one pair, asks each network for its fee on the trade, and swaps on the pool
+that pays out most under the trader's cap. Its seven tests run it against two real pools, one of
+which has learned to charge a toxic trader more; on testnet it routes between
+[pool 8 and pool 9](#one-router-two-networks-fees).
 
 ## Architecture
 
@@ -488,15 +524,17 @@ SUBMISSION.md          hackathon submission text
 
 | Suite | Command | Tests |
 |---|---|---|
-| Network crate | `cargo test -p plasticity-net` | 6 |
+| Network crate (incl. pool 9's curve replayed on the held-out mainnet days) | `cargo test -p plasticity-net` | 7 |
 | Pool contract (incl. random-use invariants: books, shares, value per share, no free round trips) | `cargo test -p plasticity-pool` | 17 |
+| Pool 9, the surcharge build | `cargo test -p plasticity-pool --features surcharge surcharge_` | 1 |
 | Fee-capped swap guard, against the real pool | `cargo test -p plasticity-guard` | 5 |
+| Router, against two real pools | `cargo test -p plasticity-router` | 7 |
 | Chatbot network crate (vs the spec) | `cargo test -p plasticity-chat-model` | 4 |
 | Chatbot contract (incl. the Wasm cost check in CI) | `cargo test -p plasticity-chat` | 6 |
-| Agents (the audit's network vs the spec, the AI trader's hash-chained ledger) | `cd agents && npm test` | 10 |
+| Agents (the audit's network vs the spec, the AI trader's hash-chained ledger, Xork's tool routing) | `cd agents && npm test` | 12 |
 | Console (its network and chatbot copy vs the spec, chat routing) | `cd dashboard && npm test` | 6 |
 | Relay (rate limits, daily caps, pause switch, origin check, transaction lock) | `cd relay && npm test` | 11 |
-| **Total** | | **65** |
+| **Total** | | **76** |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs every suite, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.

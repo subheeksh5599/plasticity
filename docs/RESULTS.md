@@ -89,20 +89,29 @@ no better than a coin (area under the curve 0.52 on validation and on test), and
 the current inputs makes things worse.
 
 The deployed network's own score does rank real trades somewhat better than chance: 0.605 on
-validation and 0.604 on the held-out days. Its fee curve wastes that, because the fee only rises
-once the score passes 0, which almost no real trade reaches. With a surcharge on its top-scored
-trades instead (threshold set on validation), toxic trades pay a larger share than under a flat
-fee rise that collects the same:
+validation and 0.604 on the held-out days. Pool 8's curve (30 + score/2 once the score is above
+0) uses that ranking only thinly: real scores sit just above zero (median 12 on the held-out
+days), so the fee moves a few bps for most trades and charges toxic trades little more than
+ordinary ones. A flat surcharge on the top-scored trades does better. Against a flat fee rise
+that collects the same total, ordinary traders pay:
 
-| Surcharge, threshold from validation | Test: from toxic / from benign | Flat rise collecting the same, from benign | Benign pays |
-|---|---|---|---|
-| +30 bps, top 20% | $95 / $82 | $96 | 15% less |
-| +70 bps, top 20% | $221 / $191 | $225 | 15% less |
-| +70 bps, top 10% | $131 / $114 | $134 | 15% less |
+| Fee curve | Validation | Held-out test |
+|---|---|---|
+| Pool 8: 30 + score/2 | 18.7% less | 9.5% less |
+| +70 bps on score >= 16 (top 30% on validation) | 20.5% less | 15.9% less |
+| +70 bps on score >= 20 (top 20%) | 21.9% less | 15.0% less |
+| **+70 bps on score >= 28 (top 10%): pool 9** | **24.9% less** | **14.7% less** |
 
-On validation the same rules save benign traders 22% to 26%. That is a small, real edge on real
-flow, not yet the fix: most of what a surcharge collects still comes from ordinary traders. The
-live pool keeps its fee curve; changing it would take a new pool.
+The threshold is the one that did best on validation; the surcharge size scales both sides and
+does not change the split. On the held-out days pool 9's curve charges 19% of trades and collects
+$131 from toxic trades and $114 from ordinary ones (the pool lost $211 to toxic trades); a flat
+rise collecting the same would take $134 from ordinary traders
+([`training/mainnet/surcharge_pool.py`](../training/mainnet/surcharge_pool.py),
+[`evidence/pool9/mainnet-replay.json`](../evidence/pool9/mainnet-replay.json); the Rust test
+`surcharge_curve_replays_the_mainnet_study` replays the same days through the contract's fee
+functions and gets the same totals). That is a small, real edge on real flow, not yet the fix:
+most of what a surcharge collects still comes from ordinary traders. Pool 8 keeps its curve;
+pool 9, live on testnet, is the same contract built with `--features surcharge`.
 
 What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
 75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.

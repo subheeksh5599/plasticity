@@ -39,6 +39,7 @@ Plasticity: a Stellar pool whose fee is set by a neural network that learns on-c
 | Pool contract (testnet, pool 8) | [`CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF`](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF) |
 | Try it in two minutes | https://plasticity-alpha.vercel.app/dashboard/#/trade: passkey wallet, swap, watch it settle |
 | Guarded swaps (fee-capped swap contract) | refused on chain [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482), allowed [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
+| Router over pool 8 and pool 9 (surcharge curve) | refused on chain [`a7c3f0db…`](https://stellar.expert/explorer/testnet/tx/a7c3f0dbc746f0dadf088f67405b4ce0e456fe2fa643a25261c408b5d0fa13fe), routed around pool 9 by the cap [`99c7d11c…`](https://stellar.expert/explorer/testnet/tx/99c7d11c3ed6257686ea18b98d0d1f9454ef8f9498e0a4e772af85710bf56f2d), routed to pool 9 at its 100 bps surcharge [`e048258e…`](https://stellar.expert/explorer/testnet/tx/e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81) |
 | Passkey wallet swap | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
 | Demo video | *(add the link here)* |
 
@@ -138,10 +139,14 @@ see.
 - **Built on, not just built.** `contracts/guard` is a second contract that asks the pool's
   network about a trade in the same transaction and swaps or reverts: a fee cap for the trader,
   and the pattern any router, vault or lending market can use to read the network
-  ([docs/INTEGRATE.md](docs/INTEGRATE.md)). Tested against the real pool.
-- **Tests.** 65: 6 network, 17 pool (including seeded random walks of swaps, deposits,
-  withdrawals and settles that check the books after every step), 5 guard, 4 chatbot network,
-  6 chatbot contract, 10 agents, 6 console, 11 relay. CI runs all of them, type-checks, builds
+  ([docs/INTEGRATE.md](docs/INTEGRATE.md)). Tested against the real pool. `contracts/router`
+  is the DEX side: it asks several pools' networks for their fee on a trade and swaps on the one
+  that pays out most under the trader's cap; on testnet it routes between pool 8 and pool 9, the
+  same contract built with a surcharge fee curve picked on mainnet validation days (ordinary
+  traders pay 14.7% less than under a flat rise on the held-out days, against 9.5% for pool 8's).
+- **Tests.** 76: 7 network, 17 pool (including seeded random walks of swaps, deposits,
+  withdrawals and settles that check the books after every step), 1 pool 9, 5 guard, 7 router,
+  4 chatbot network, 6 chatbot contract, 12 agents, 6 console, 11 relay. CI runs all of them, type-checks, builds
   the console, and meters the chat contract as Wasm against the instruction limit.
 
 ## Why Stellar, and which Stellar tools

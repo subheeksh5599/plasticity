@@ -3,13 +3,10 @@ name: router-proof
 # fee 30, or 30 + 70 bps on trades it scores >= 28) and the router (contracts/router) over
 # pool 8 and pool 9 on testnet, seeds pool 9, and records routed swaps: one ordinary, one refused
 # on chain, and a trade the network scores toxic, capped and uncapped. Testnet only, fresh
-# friendbot accounts, no secrets. The recorded run is evidence/pool9/router-proof.json.
+# friendbot accounts, no secrets. Run it by hand from the Actions tab; each run deploys a new pool 9 and router.
+# The recorded run is evidence/pool9/router-proof.json.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/router-proof.yml
 
 permissions:
   contents: read

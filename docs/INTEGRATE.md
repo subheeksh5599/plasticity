@@ -51,6 +51,24 @@ Its tests (`cargo test -p plasticity-guard`) register the real pool and show:
 - `check` agrees with `swap` for both traders;
 - the pool still enforces `min_out`, and a guarded swap still needs the trader's signature.
 
+## Example: a router over several pools (`contracts/router`)
+
+A DEX router or aggregator that splits flow across pools for one pair needs each pool's price
+for this trade, fee included. `plasticity-router` holds a fixed list of Plasticity pools and:
+
+```rust
+fn quotes(env, trader, token_in, amount_in) -> Vec<Leg>                // each network's answer
+fn best(env, trader, token_in, amount_in, max_fee_bps) -> Option<Leg>   // what swap would pick
+fn swap(env, trader, token_in, amount_in, min_out, max_fee_bps) -> Result<Routed, Error>
+```
+
+`swap` asks every pool's network for its fee on this trade, leaves out pools above the cap, and
+swaps on the one that pays out most, in the same transaction; if every pool is above the cap it
+returns `NoPoolUnderCap` and nothing moves. It holds no tokens and has no admin. Its tests
+(`cargo test -p plasticity-router`) run it against two real pools, one of which has learned to
+charge a toxic trader more, and check that the cap routes around that pool. On testnet it routes
+between pool 8 and pool 9; the swaps are in [`evidence/pool9/`](../evidence/pool9/router-proof.json).
+
 ## Calling it from your contract
 
 Declare the two functions you need with `#[contractclient]` and copy the `Quote` type field for
