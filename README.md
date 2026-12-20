@@ -72,14 +72,28 @@ name the most you will pay, and the trade goes through below it or not at all.
 
 ## Stellar tools used
 
-| Tool | What it does here |
-|---|---|
-| **Soroban smart contracts** | The pool and its network ([`contracts/pool`](contracts/pool/src/lib.rs), [`contracts/net`](contracts/net/src/lib.rs)): forward pass on every swap, a learning step on every settle. The chatbot's transformer ([`contracts/chat`](contracts/chat/src/lib.rs)) |
-| **Reflector** (ecosystem tool) | XLM/USD price for the network's inputs and for the settle label ([`contracts/pool/src/lib.rs`](contracts/pool/src/lib.rs)) |
-| **Passkey Kit / Smart Wallets** (ecosystem tool) | Smart Account Kit passkey wallets ([`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts)) with our fee-sponsor relay ([`relay/`](relay/src/server.ts)), which pays fees and cannot sign for anyone |
-| **Stellar Asset Contracts** | XLM and the test dollar PUSD trade as standard tokens |
+Each row: what Plasticity does with the tool, the contract, the exact code, and a transaction anyone can open.
+
+| Tool | What Plasticity does with it | Contract | Code | Proof on chain |
+|---|---|---|---|---|
+| **Reflector** (ecosystem tool) | Prices every trade's inputs at swap time and labels every trade five minutes later, toxic or benign, from which the network learns | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) (testnet, external prices, USD) | [`oracle_price`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L318-L334), [`settle`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L581-L618) | settle with learning [`12a213a7…`](https://stellar.expert/explorer/testnet/tx/12a213a72082cc5728b4265c571e66255d36fcf2e7e60636915d9c06d2677b70) |
+| **Passkey Kit / Smart Wallets** (ecosystem tool) | Every visitor trades from a Smart Account Kit wallet made with a fingerprint or face; our relay pays fees and cannot sign | [pool 8](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF), smart account Wasm `c514d35e…` | [`kit()`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/dashboard/src/lib/passkey.ts#L18-L31), [relay allow-list](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/relay/src/server.ts#L70-L89) | passkey-wallet swap [`4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
+| **Soroban** | The pool and its neural network, the fee-capped swap that calls it, and the chatbot transformer | [pool 8](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF), [fee-capped swap](https://stellar.expert/explorer/testnet/contract/CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI) | [`swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/pool/src/lib.rs#L526-L578), [guarded `swap`](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/guard/src/lib.rs#L111-L123) | refused [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) / allowed [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
 
 Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Reflector prices every trade and every label, and every visitor trade is signed by a passkey smart wallet.
+
+### A swap the network refused, and the same swap allowed
+
+The network prices each trade inside the transaction, so another contract can act on that price
+atomically. The [fee-capped swap](https://github.com/subheeksh5599/plasticity/blob/f5ac6f0a9d93155d3ecb7e14838d596c4c0cb772/contracts/guard/src/lib.rs#L111-L123) asks the pool for
+this trade's fee and swaps only if it is at or under the trader's cap. On testnet, a fresh trader
+sent the same 10 XLM swap twice, one ledger apart ([`evidence/guard/`](evidence/guard/guard-proof.json),
+run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
+
+| Cap | Network's fee | Result | Transaction |
+|---|---|---|---|
+| 86 bps | 87 bps | **Failed on chain**, `Error(Contract, #1)` FeeAboveCap: nothing moved | [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) |
+| 87 bps | 87 bps | **Swapped** at exactly the quoted fee: trade #6136, 1.1789 PUSD out | [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
 
 ## Table of contents
 
@@ -114,6 +128,7 @@ Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Re
 | Pool contract (pool 8) | Live on testnet: 64 → 64 → 32 → 1, trained on mainnet and testnet trades, `run_model` open to anyone | [`CBJX6HOQ…FSRF`](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF) |
 | Site and console | Live: run the model on the contract, trade the pool from a passkey wallet, watch it learn | [plasticity-alpha.vercel.app](https://plasticity-alpha.vercel.app/dashboard/#/model) |
 | Passkey wallets | Smart Account Kit (OpenZeppelin smart accounts). A wallet created, funded and swapping on testnet: the swap's authorization came from the passkey wallet, the fee from our relay | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
+| Fee-capped swap | Live on testnet, pointed at pool 8; one swap refused on chain and the same swap allowed one ledger later | [`CAFPWFPK…`](https://stellar.expert/explorer/testnet/contract/CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI), [`evidence/guard/`](evidence/guard/guard-proof.json) |
 | Fee-sponsor relay | Live; sponsors only wallet creation and calls into the pool | [`relay/src/server.ts`](relay/src/server.ts), [`/health`](https://plasticity-relay.187.127.137.136.sslip.io/health) |
 | Price feed | Reflector testnet, XLM/USD, 5-minute updates | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Trading agents and keeper | Running against pool 8 on a server, under pm2 | [`agents/src/run.ts`](agents/src/run.ts), [`scripts/agents-to-vps.sh`](scripts/agents-to-vps.sh) |
@@ -123,7 +138,7 @@ Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Re
 | Earlier live runs | Pools 1–7, 1,180 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
 | Independent audit | Pools 4–7 replayed from their events: every layer, score, fee, learning step and the final weights match; pool 8 checked live by `npm run audit` | [`evidence/pool-7/audit.txt`](evidence/pool-7/audit.txt) |
 | Refusals on the live contract | Each reachable error triggered and confirmed | `npm run verify` |
-| Tests | 57 passing (Rust 30, agents 10, console 6, relay 11), CI green | [Tests](#tests) |
+| Tests | 65 passing, CI green; live checks against testnet every 6 hours | [Tests](#tests) |
 
 ## Build timeline
 
@@ -139,6 +154,7 @@ work behind them is dated by the chain, which anyone can check:
 | 19 Dec 05:51 | Pool 7: the trained two-layer network | [ledger 6327161](https://stellar.expert/explorer/testnet/ledger/6327161) |
 | 19 Dec 07:11 | Pool 8 (live): retrained on 18,277 mainnet trades, the trader's toxic rate as an input | [ledger 6328121](https://stellar.expert/explorer/testnet/ledger/6328121) |
 | 19 Dec | Passkey wallets and relay, the AI trader, the chat contract (12:15) | [`deployments.testnet.json`](deployments.testnet.json) |
+| 20 Dec | Fee-capped swap on testnet: a swap refused on chain, the same swap allowed | [ledgers 6343341–6343342](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
 
 ## Built for
 
@@ -162,7 +178,13 @@ call $POOL -- model     # shape and SHA-256 of the trained layers compiled into 
 call $POOL -- net       # the learning output layer now, and how many steps it has taken
 call $POOL -- price     # pool price and Reflector's price, 14 decimals
 call $CHAT -- model     # the chatbot's weights hash and the pool it reads
+GUARD=CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI
+call $GUARD -- pool     # the fee-capped swap points at pool 8
+call $GUARD -- check --trader $(stellar keys address reader) --token_in CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC --amount_in 100000000 --max_fee_bps 30
+                        # would a 10 XLM swap pass a 30 bps cap right now? fee, score, allowed
 ```
+
+Then open the two guarded swaps: [refused](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482) (failed, FeeAboveCap) and [allowed](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) (succeeded at the quoted fee).
 
 The commands below read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
 This output is from the first live-checks run, against pool 8 at ledger 6342500 on 20 Dec 2026:
@@ -407,7 +429,7 @@ site/                  the hosted site: landing at /, console build at /dashboar
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
 scripts/deploy-chat.sh      plan-then-deploy for the chatbot contract
 scripts/deploy-guard.sh     plan-then-deploy for the fee-capped swap guard
-scripts/deploy-mainnet.sh   plan-then-deploy a small demo pool on mainnet: real XLM/USDC, Reflector mainnet
+scripts/deploy-mainnet.sh   for anyone who wants a mainnet pool with their own funds; not run, nothing on mainnet
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 SUBMISSION.md          hackathon submission text

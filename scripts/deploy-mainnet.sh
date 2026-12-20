@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Plasticity runs on testnet only and has not been deployed on mainnet. This script is for anyone
+# who wants to run it there with their own funds.
+#
 # Deploy a small Plasticity demo pool on Stellar MAINNET: real XLM and real USDC (Circle),
 # priced by Reflector's mainnet feed of external exchange prices. Same contract as testnet
 # pool 8, built from this repo. It then makes one small swap and settles it, so the pool has
@@ -96,4 +99,4 @@ json.dump({
 }, open("deployments.mainnet.json", "w"), indent=2)
 print(open("deployments.mainnet.json").read())
 PY
-echo "done. commit deployments.mainnet.json, or send it over and the README gets a mainnet row."
+echo "done: deployments.mainnet.json written."

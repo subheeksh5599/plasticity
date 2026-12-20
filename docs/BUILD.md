@@ -40,7 +40,10 @@ What `--yes` does:
 It writes `deployments.testnet.json` (public addresses, Wasm hash) and `agents/.env`
 (testnet secrets, gitignored, mode 600).
 
-## A demo pool on mainnet
+## A demo pool on mainnet (not deployed)
+
+Plasticity runs on testnet only; nothing has been deployed or spent on mainnet. For anyone who
+wants to run the same contract there with their own funds:
 
 `scripts/deploy-mainnet.sh` deploys the same pool contract on Stellar mainnet with real XLM and
 Circle's USDC, priced by Reflector's mainnet feed of external exchange prices
