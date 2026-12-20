@@ -86,18 +86,68 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { visit
   return { error: `unknown tool ${name}` };
 }
 
+/** One call to the model API. A 429 (the provider's rate limit) is retried twice, after the wait the
+ * provider asks for (Retry-After) or 2 then 4 seconds, at most 8 seconds each. */
+async function callModel(llm: { url: string; key: string; model: string }, convo: Record<string, unknown>[], toolChoice: "auto" | "none"): Promise<Response> {
+  let r: Response | undefined;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    r = await fetch(llm.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${llm.key}` },
+      body: JSON.stringify({ model: llm.model, temperature: 0.3, messages: convo, tools: TOOLS, tool_choice: toolChoice }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (r.status !== 429 || attempt === 2) return r;
+    const asked = Number(r.headers.get("retry-after"));
+    await new Promise((res) => setTimeout(res, Math.min(8_000, Number.isFinite(asked) && asked > 0 ? asked * 1000 : 2_000 * 2 ** attempt)));
+  }
+  return r!;
+}
+
+/** Pick the live reads a question needs, by plain keywords. Used when no language model can answer. */
+export function toolsFor(question: string): { name: string; args: Record<string, unknown> }[] {
+  const q = question.toLowerCase();
+  const picks: { name: string; args: Record<string, unknown> }[] = [];
+  const size = q.match(/(\d+(?:\.\d+)?)\s*(?:xlm|lumens?)\b/);
+  if (size || /\b(fee|cost|charge|quote|pay)\b/.test(q)) {
+    picks.push({ name: "quote", args: { side: /\bbuy/.test(q) ? "buy_xlm" : "sell_xlm", size_xlm: size ? Number(size[1]) : 10 } });
+  }
+  if (/price|oracle|reflector|gap|reserve|liquidity/.test(q)) picks.push({ name: "market", args: {} });
+  if (/recent|latest|last|trades?\b|toxic|benign/.test(q) && !/ai trader|agent/.test(q)) picks.push({ name: "recent_trades", args: { limit: 5 } });
+  if (/learn|network|step|weight|bias|model|layer/.test(q)) picks.push({ name: "network", args: {} });
+  if (/ai trader|agent|llm|language model/.test(q)) picks.push({ name: "ai_trader", args: {} });
+  return picks.length ? picks : [{ name: "market", args: {} }, { name: "network", args: {} }];
+}
+
+function describe(name: string, r: Record<string, any>): string {
+  if (r?.error) return `I could not read ${name}: ${r.error}.`;
+  if (name === "quote") return `Right now the network would charge ${r.fee_bps} bps (score ${r.network_score}) to ${r.side.toLowerCase()} ${r.size_xlm} XLM from ${r.trader}; you would receive ${r.you_receive} ${r.receive_token}.`;
+  if (name === "market") return `The pool prices XLM at ${r.pool_price_pusd_per_xlm.toFixed(5)} PUSD and Reflector at ${r.reflector_price.toFixed(5)}, a gap of ${r.gap_bps} bps; ${r.total_trades} trades so far.`;
+  if (name === "network") return `The network is ${r.shape}; its output layer has taken ${r.learning_steps} learning steps on chain (bias ${r.output_bias}).`;
+  if (name === "recent_trades" && Array.isArray(r)) return `Latest trades: ${(r as any[]).map((t) => `#${t.id} ${t.trader} ${t.side}, ${t.fee_bps} bps, ${t.outcome}`).join("; ")}.`;
+  if (name === "ai_trader") return "The AI trader's record is in the tool result below.";
+  return "";
+}
+
+/** An answer with no language model: the live reads the question needs, said plainly. */
+export async function directAnswer(question: string, visitor: string | undefined, aiStatus: () => unknown): Promise<{ reply: string; tools: ToolUse[]; model: string }> {
+  const tools: ToolUse[] = [];
+  for (const { name, args } of toolsFor(question)) {
+    let result: unknown;
+    try { result = await runTool(name, args, { visitor, aiStatus }); } catch (e) { result = { error: (e as Error).message }; }
+    tools.push({ name, args, result });
+  }
+  const lines = tools.map((t) => describe(t.name, t.result as Record<string, any>)).filter(Boolean);
+  return { reply: `My language model is busy, so here is a direct read from the chain. ${lines.join(" ")}`, tools, model: "no model (direct chain read)" };
+}
+
 export async function xorkReply(
   messages: Msg[], visitor: string | undefined, llm: { url: string; key: string; model: string }, aiStatus: () => unknown,
 ): Promise<{ reply: string; tools: ToolUse[]; model: string }> {
   const convo: Record<string, unknown>[] = [{ role: "system", content: SYSTEM + (visitor ? `\nThe visitor's wallet is ${visitor}.` : "") }, ...messages];
   const used: ToolUse[] = [];
   for (let round = 0; round < 4; round++) {
-    const r = await fetch(llm.url, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${llm.key}` },
-      body: JSON.stringify({ model: llm.model, temperature: 0.3, messages: convo, tools: TOOLS, tool_choice: round === 3 ? "none" : "auto" }),
-      signal: AbortSignal.timeout(45_000),
-    });
+    const r = await callModel(llm, convo, round === 3 ? "none" : "auto");
     if (r.status === 429) throw Object.assign(new Error("Xork is getting a lot of questions right now; try again in a minute."), { status: 429 });
     if (!r.ok) throw new Error(`model API ${r.status}`);
     const body = await r.json() as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };

@@ -150,9 +150,12 @@ export async function poolEvents(cursor: string | null) {
   const swaps: SwapEvent[] = [];
   const settles: SettleEvent[] = [];
   let next = cursor;
-  for (let page = 0; page < 20; page++) {
+  // The first read pages through the whole history before the page shows anything, so the numbers
+  // on first load are the pool's real totals, not its oldest few thousand events.
+  const LIMIT = 1000;
+  for (let page = 0; page < (cursor ? 20 : 200); page++) {
     const res = await withRetry(() =>
-      server.getEvents(next ? { cursor: next, filters, limit: 200 } : { startLedger: Math.max(deployment.deployedLedger, health.oldestLedger), filters, limit: 200 }),
+      server.getEvents(next ? { cursor: next, filters, limit: LIMIT } : { startLedger: Math.max(deployment.deployedLedger, health.oldestLedger), filters, limit: LIMIT }),
     );
     for (const e of res.events) {
       const t = e.topic.map((v) => scValToNative(v));
@@ -171,7 +174,7 @@ export async function poolEvents(cursor: string | null) {
       }
     }
     next = res.cursor;
-    if (res.events.length < 200) break;
+    if (res.events.length < LIMIT) break;
   }
   return { swaps, settles, cursor: next, latest: health.latestLedger };
 }

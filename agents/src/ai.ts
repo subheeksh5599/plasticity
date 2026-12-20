@@ -24,7 +24,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { addr, deployment, EXPLORER, i128, invoke, PASSPHRASE, read, server, sleep, withRetry } from "./chain.ts";
 import { poolEvents } from "./events.ts";
-import { xorkReply } from "./xork.ts";
+import { directAnswer, xorkReply } from "./xork.ts";
 import { fmt, pool, PRICE_ONE, profitAtOracle, UNIT, type Quote, type TradeRef } from "./pool.ts";
 
 const RUNS = fileURLToPath(new URL("../runs/", import.meta.url));
@@ -270,6 +270,11 @@ async function chat(req: import("node:http").IncomingMessage, res: import("node:
         const out = await xorkReply(messages, visitor, { url: LLM_URL, key: LLM_KEY, model }, () => ({ agent: ME, turns: entries.length, record: record(state.trades) }));
         return res.end(JSON.stringify(out, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
       } catch (e) { lastErr = e; if ((e as { status?: number }).status !== 429) break; }
+    }
+    // every model is rate limited by the provider: answer from the chain directly rather than fail
+    if ((lastErr as { status?: number })?.status === 429) {
+      const out = await directAnswer(messages[messages.length - 1].content, visitor, () => ({ agent: ME, turns: entries.length, record: record(state.trades) }));
+      return res.end(JSON.stringify(out, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
     }
     throw lastErr;
   } catch (e) {
