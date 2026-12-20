@@ -2,7 +2,9 @@
 
 # PLASTICITY
 
-### A trading pool on Stellar that charges more to the traders who take money from it. A neural network inside the contract sets each fee, and learns from every trade.
+### A real neural network inside a Soroban contract. No server sets the fee. No floats. It prices every swap on chain using Reflector's price, learns on chain as trades settle, and an off-chain replay matches every fee bit for bit.
+
+A trading pool on Stellar that charges more to the traders who take money from it.
 
 [![Tests](https://img.shields.io/badge/tests-65%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
