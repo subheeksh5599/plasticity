@@ -1,0 +1,33 @@
+{
+    "network": "testnet",
+    "guard": "CAFPWFPK5QZOFK3VZ2KYTEDIZAU5CTQAJ7HXCJRGJCH2Y7VLRJUZC4SI",
+    "pool": "CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF",
+    "trader": "GDJ6YUKBQSRBF2YGGJB7PQMOPDK75BESDEOERCIRREPG3DUFDYGPDXEG",
+    "amountInXlm": 10,
+    "quotedFeeBps": 87,
+    "refused": {
+        "capBps": 86,
+        "status": "FAILED",
+        "reason": "Error(Contract, #1)",
+        "tx": "db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482",
+        "ledger": 6343341,
+        "link": "https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482"
+    },
+    "allowed": {
+        "capBps": 87,
+        "status": "SUCCESS",
+        "tx": "6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d",
+        "ledger": 6343342,
+        "link": "https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d",
+        "result": {
+            "amount_out": "11788852",
+            "fee_bps": 87,
+            "score": 114,
+            "trade": {
+                "id": "6136",
+                "n": 0,
+                "trader": "GDJ6YUKBQSRBF2YGGJB7PQMOPDK75BESDEOERCIRREPG3DUFDYGPDXEG"
+            }
+        }
+    }
+}
