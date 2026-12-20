@@ -19,9 +19,8 @@ on chain. `run_model` is for asking "what would it charge for a trade like this?
 
 ## Example: a fee-capped swap (`contracts/guard`)
 
-an earlier project's main demo is a guard contract that asks an on-chain model about a swap and reverts it
-when the model says no. `plasticity-guard` is the same pattern on Soroban, turned to protect the
-trader: Plasticity prices each trade when it lands, and other traders move the pool every few
+`plasticity-guard` asks the pool's on-chain network about a swap and reverts it when the fee is
+over the trader's cap, so it protects the trader: Plasticity prices each trade when it lands, and other traders move the pool every few
 seconds, so the fee a visitor saw in a quote can differ from the fee they pay.
 
 ```rust

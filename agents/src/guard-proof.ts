@@ -1,8 +1,8 @@
 // Two guarded swaps on testnet, as evidence a judge can open: the same XLM swap through the
 // fee-capped swap contract, once with a cap one bps below the network's fee for it (the
 // transaction fails on chain with FeeAboveCap and nothing moves), and once with the cap at that
-// fee (it goes through at exactly the quoted fee). an earlier project's "safe / risk" transaction pair,
-// for Plasticity's guard.
+// fee (it goes through at exactly the quoted fee): a refused and an allowed transaction a judge
+// can open side by side.
 //
 //   GUARD=C... npm run guard-proof
 //

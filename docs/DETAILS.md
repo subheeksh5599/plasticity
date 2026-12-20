@@ -400,8 +400,8 @@ TypeScript copy are both tested against its golden vectors bit for bit.
 ## Build on it: the network from another contract
 
 The network is a public contract function, so any Soroban contract can ask it about a trade in the
-same transaction. [`contracts/guard`](../contracts/guard/src/lib.rs) is the working example, the
-Soroban version of an earlier project's "allow or revert" guard: `swap(..., max_fee_bps)` asks the pool's
+same transaction. [`contracts/guard`](../contracts/guard/src/lib.rs) is the working example, an
+"allow or revert" guard: `swap(..., max_fee_bps)` asks the pool's
 network for this trade's fee and swaps only if it is under the trader's cap. Quote and swap run
 against the same state, so the fee checked is the fee charged; above the cap, nothing moves. It
 holds no tokens and has no admin, and its tests run it against the real pool, including a trader

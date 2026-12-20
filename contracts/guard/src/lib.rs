@@ -1,8 +1,7 @@
 //! A fee-capped swap: another contract that uses Plasticity's network to allow or revert a trade.
 //!
-//! an earlier project's core demo is a guard that asks an on-chain model about a swap and reverts it when the
-//! model says no. This is the same pattern on Soroban, pointed the other way: it protects the
-//! trader. The pool prices each trade when it lands, and other traders move the pool every few
+//! It asks the pool's on-chain network about a swap and reverts it when the fee is over the
+//! trader's cap, so it protects the trader. The pool prices each trade when it lands, and other traders move the pool every few
 //! seconds, so the fee a trader saw in a quote can differ from the fee they pay. `swap` asks the
 //! pool's network for the fee and swaps in the same transaction, so the fee it checks is the fee
 //! charged; if it is above `max_fee_bps`, nothing moves.
