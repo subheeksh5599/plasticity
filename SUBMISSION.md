@@ -44,7 +44,7 @@ A Stellar pool whose on-chain neural network charges informed traders more, prot
 | Guarded swaps (fee-capped swap contract) | refused on chain [`db9bc130…`](https://stellar.expert/explorer/testnet/tx/db9bc130c7e9653dc4be521f13af7aeef99641e4b3f866d614207b0210932482), allowed [`6107a989…`](https://stellar.expert/explorer/testnet/tx/6107a98997a65079ff7253ca286f596ab62dd27b3578a230976f1a63a277b00d) |
 | Router over pool 8 and pool 9 (surcharge curve) | refused on chain [`a7c3f0db…`](https://stellar.expert/explorer/testnet/tx/a7c3f0dbc746f0dadf088f67405b4ce0e456fe2fa643a25261c408b5d0fa13fe), routed around pool 9 by the cap [`99c7d11c…`](https://stellar.expert/explorer/testnet/tx/99c7d11c3ed6257686ea18b98d0d1f9454ef8f9498e0a4e772af85710bf56f2d), routed to pool 9 at its 100 bps surcharge [`e048258e…`](https://stellar.expert/explorer/testnet/tx/e048258e587414b30a8e88f2a61dc3c290cd79b150b2a7c6b49d304be1510e81) |
 | Passkey wallet swap | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
-| Demo video | <!--VIDEO--> |
+| Demo video | *(add the link here)* |
 
 ## Description
 

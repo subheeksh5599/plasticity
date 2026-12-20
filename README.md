@@ -36,7 +36,7 @@ trader) and visitors: 5,794 trades, toxic ones paid **78 bps** against **33 bps*
 the higher fees charged back **60%** of what toxic trades took (65.47 of 108.71 PUSD,
 [report](evidence/pool-8-live/report.txt)). Every fee replays bit for bit from chain events ([audit](evidence/pool-8-live/audit.txt)).
 
-**For judges: [the 2-minute path](JUDGES.md)** · Live console: https://plasticity-alpha.vercel.app/dashboard/ · Demo video: <!--VIDEO-->
+**For judges: [the 2-minute path](JUDGES.md)** · Live console: https://plasticity-alpha.vercel.app/dashboard/ · Demo video: *(link to add)*
 
 ## Who it is for
 
@@ -112,7 +112,7 @@ Deploying, agents, the relay and retraining: [docs/BUILD.md](docs/BUILD.md).
 
 ## Tests
 
-Total: <!--TESTS-->, all run by CI ([`ci.yml`](.github/workflows/ci.yml)), which also type-checks, builds the console and fails if a Wasm reaches the size limit.
+Total: **106 tests** (64 Rust, 12 agents, 6 console, 11 relay, 13 SDK), all run by CI ([`ci.yml`](.github/workflows/ci.yml)), which also type-checks, builds the console and fails if a Wasm reaches the size limit.
 
 | Suite | Command |
 |---|---|
