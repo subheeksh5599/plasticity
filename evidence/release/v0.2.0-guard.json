@@ -1,0 +1,19 @@
+{
+  "release": "https://github.com/subheeksh5599/plasticity/releases/tag/v0.2.0",
+  "releaseCommit": "fb50440bcdcd2abe4d1356649ec5ce368ce0fb32",
+  "releaseRun": "https://github.com/subheeksh5599/plasticity/actions/runs/50618008761",
+  "deployRun": "https://github.com/subheeksh5599/plasticity/actions/runs/50619555026",
+  "network": "testnet",
+  "guard": "CB2JMOVY6CNT527XEPGFMXPSJANXHIPME3OIB4V34KI5BTLIKIE4ANDJ",
+  "pool": "CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF",
+  "wasm": "plasticity-guard.wasm",
+  "wasmSha256": "6d49280b9ef4d4ec08cd6d72f34620877235400513b138bdd9cf4ebc804f10ba",
+  "checks": [
+    "file matches the release's SHA256SUMS",
+    "gh attestation verify passed for the file",
+    "code fetched back from the deployed contract has the same sha256",
+    "the deployed code's meta carries source_repo github:subheeksh5599/plasticity",
+    "guard.pool() returns pool 8"
+  ],
+  "explorer": "https://stellar.expert/explorer/testnet/contract/CB2JMOVY6CNT527XEPGFMXPSJANXHIPME3OIB4V34KI5BTLIKIE4ANDJ"
+}

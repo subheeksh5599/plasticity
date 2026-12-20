@@ -479,23 +479,24 @@ JUDGES.md, CLAIMS.md, SECURITY.md   the judge path, every claim with its proof, 
 
 ## Test suites
 
-106 tests on 20 Dec 2026.
+295 tests on 20 Dec 2026, the same table as the [README's](../README.md#tests).
 
 | Suite | Command | Tests |
 |---|---|---|
-| Network crate: golden vectors and 24,000 fresh random cases per run against the Python spec (`experiments/fuzz.py`), pool 9's and pool 10's fee rules replayed on the held-out mainnet days | `cargo test -p plasticity-net` | 10 |
-| Pool contract: refusals, learning, random-use invariants (books, shares, value per share, no free round trips), settlement at maturity, what providers hold, and 7 tests against the real Reflector contract (`src/test_reflector.rs`) | `cargo test -p plasticity-pool` | 30 |
+| Network crate: golden vectors, 24,000 fresh random cases per run against the Python spec, pool 9's and pool 10's fee rules replayed on the held-out mainnet days | `cargo test -p plasticity-net` | 10 |
+| Pool contract: refusals, learning, random-use invariants (books, shares, value per share, no free round trips), settlement at maturity, what liquidity providers hold, edge cases, and 7 tests against the real Reflector contract | `cargo test -p plasticity-pool` | 38 |
 | Pool 9, the surcharge build | `cargo test -p plasticity-pool --features surcharge surcharge_` | 1 |
 | Pool 10, the side-rate build | `cargo test -p plasticity-pool --features side side_` | 1 |
 | Fee-capped swap guard, against the real pool | `cargo test -p plasticity-guard` | 5 |
 | Router, against two real pools | `cargo test -p plasticity-router` | 7 |
 | Chatbot network crate (vs the spec) | `cargo test -p plasticity-chat-model` | 4 |
 | Chatbot contract (incl. the Wasm cost check in CI) | `cargo test -p plasticity-chat` | 6 |
-| Agents (the audit's network vs the spec, the AI trader's hash-chained ledger, Xork's tool routing) | `cd agents && npm test` | 12 |
-| Console (its network and chatbot copy vs the spec, chat routing) | `cd dashboard && npm test` | 6 |
-| Relay (rate limits, daily caps, pause switch, origin check, transaction lock) | `cd relay && npm test` | 11 |
-| SDK (constants, generated clients, call encoding, offline) | `cd sdk && npm test` | 13 |
-| **Total** | | **106** |
+| Agents: the audit's network vs the spec and fresh fuzz cases, contract error codes, retries, the AI trader's hash-chained ledger and tampering, Xork's tool routing | `cd agents && npm test` | 42 |
+| Console: its network and chatbot copy vs the spec, chat routing, the chain-answer fallback, trader roles | `cd dashboard && npm test` | 26 |
+| Relay: every rate limit and cap at its boundary, the pause switch, origins, the allow-list, malformed bodies, the transaction lock under a burst | `cd relay && npm test` | 42 |
+| SDK: generated clients, call encoding, fee rules at their thresholds, error tables, deployment ids | `cd sdk && npm test` | 26 |
+| Python: the network spec, the fuzz generator, pool 9's and pool 10's mainnet studies reproduce their evidence, the chatbot spec | `python3 -m pytest -q tests` | 87 |
+| **Total** | | **295** |
 
 CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs every suite, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.

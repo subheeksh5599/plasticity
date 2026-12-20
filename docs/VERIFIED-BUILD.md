@@ -55,7 +55,19 @@ So `release.yml` follows SEP-55's own example workflow (build, add `source_repo`
 release) and uses the same CLI flags as stellar.expert's workflow. Each build passes `--features`
 directly.
 
-## The contracts on testnet now will not show "source verified"
+## The first contract deployed from a release
+
+v0.2.0 was released by [this run](https://github.com/subheeksh5599/plasticity/actions/runs/50618008761),
+and [`deploy-release.yml`](../.github/workflows/deploy-release.yml) deployed its guard file
+unchanged on testnet, pointed at pool 8, by [this run](https://github.com/subheeksh5599/plasticity/actions/runs/50619555026):
+guard [`CB2JMOVY…ANDJ`](https://stellar.expert/explorer/testnet/contract/CB2JMOVY6CNT527XEPGFMXPSJANXHIPME3OIB4V34KI5BTLIKIE4ANDJ),
+wasm sha256 `6d49280b…10ba`. The run checked the file against the release's `SHA256SUMS` and its
+GitHub attestation, fetched the deployed code back and got the same hash, and read
+`source_repo: github:subheeksh5599/plasticity` from its meta
+([record](../evidence/release/v0.2.0-guard.json)). Whether stellar.expert's page shows the badge
+depends on stellar.expert indexing the attestation; check the contract page.
+
+## The contracts deployed before v0.2.0 will not show "source verified"
 
 A contract shows verified only when its wasm hash on chain equals the hash of a file that this
 workflow built and attested. The contracts on testnet today were built before this workflow
