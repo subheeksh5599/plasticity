@@ -113,20 +113,27 @@ async function main() {
   const reason = rpc.Api.isSimulationError(why) ? (why.error.match(/Error\(Contract, #\d+\)/)?.[0] ?? "error") : "would pass now";
   console.log(`cap ${below} bps: ${r1.status} ${r1.hash} (${reason}; #1 is FeeAboveCap)`);
 
-  // 2. Cap at the fee: goes through, at exactly the fee the network quoted inside the transaction.
-  account = await withRetry(() => server.getAccount(me));
-  const okTx = new TransactionBuilder(account, { fee: "100000", networkPassphrase: PASSPHRASE })
-    .addOperation(guard.call("swap", ...swapArgs(me, fee))).setTimeout(60).build();
-  const sim2 = await withRetry(() => server.simulateTransaction(okTx));
-  if (rpc.Api.isSimulationError(sim2)) throw new Error(`simulation: ${sim2.error}`);
-  const r2 = await send(rpc.assembleTransaction(okTx, sim2).build(), trader);
-  console.log(`cap ${fee} bps: ${r2.status} ${r2.hash} ${JSON.stringify(r2.returnValue, (_, v) => typeof v === "bigint" ? v.toString() : v)}`);
+  // 2. Cap at the fee the network sets for this trade now (other traders move the pool every
+  // few seconds, so it is read again right before): goes through at exactly that fee.
+  let r2: Outcome | undefined; let capNow = fee;
+  for (let attempt = 0; attempt < 4 && r2?.status !== "SUCCESS"; attempt++) {
+    const now = await read<Verdict>(GUARD!, "check", addr(me), addr(XLM), i128(AMOUNT), u32(1000));
+    capNow = Number(now.fee_bps);
+    account = await withRetry(() => server.getAccount(me));
+    const okTx = new TransactionBuilder(account, { fee: "100000", networkPassphrase: PASSPHRASE })
+      .addOperation(guard.call("swap", ...swapArgs(me, capNow))).setTimeout(60).build();
+    const sim2 = await withRetry(() => server.simulateTransaction(okTx));
+    if (rpc.Api.isSimulationError(sim2)) { console.log(`  pool moved, fee no longer ${capNow} bps; reading it again`); continue; }
+    r2 = await send(rpc.assembleTransaction(okTx, sim2).build(), trader);
+  }
+  if (!r2) throw new Error("the allowed swap could not be simulated in four tries");
+  console.log(`cap ${capNow} bps: ${r2.status} ${r2.hash} ${JSON.stringify(r2.returnValue, (_, v) => typeof v === "bigint" ? v.toString() : v)}`);
 
   const out = {
     network: "testnet", guard: GUARD, pool: deployment.pool, trader: me, amountInXlm: Number(AMOUNT / 10_000_000n),
     quotedFeeBps: fee,
     refused: { capBps: below, status: r1.status, reason, tx: r1.hash, ledger: r1.ledger, link: `${EXPLORER}/tx/${r1.hash}` },
-    allowed: { capBps: fee, status: r2.status, tx: r2.hash, ledger: r2.ledger, link: `${EXPLORER}/tx/${r2.hash}`, result: r2.returnValue },
+    allowed: { capBps: capNow, status: r2.status, tx: r2.hash, ledger: r2.ledger, link: `${EXPLORER}/tx/${r2.hash}`, result: r2.returnValue },
   };
   writeFileSync(new URL("../../guard-proof.json", import.meta.url), JSON.stringify(out, (_, v) => typeof v === "bigint" ? v.toString() : v, 2) + "\n");
   if (r1.status !== "FAILED" || r2.status !== "SUCCESS") throw new Error("the pair did not come out as refused / allowed; see above");
