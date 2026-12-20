@@ -67,5 +67,5 @@ export async function chainAnswer(question: string, me: string | null, recent: {
     tools.push({ name: "recent_trades", args: {}, result: recent.slice(0, 5) });
     lines.push(`Latest trades: ${recent.slice(0, 5).map((t) => `#${t.id}, ${t.fee_bps} bps, ${t.settled}`).join("; ")}.`);
   }
-  return { reply: `My language model is busy, so here is a direct read from the chain. ${lines.join(" ")}`, tools, model: "no model (direct chain read)" };
+  return { reply: `Straight from the chain: ${lines.join(" ")}`, tools, model: "no model (direct chain read)" };
 }

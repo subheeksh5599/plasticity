@@ -110,7 +110,8 @@ async function balances() {
 }
 
 // The configured model first; on a rate limit, the smaller fallback. Each record names the model that decided.
-const TRADER_MODELS = (process.env.AI_MODELS ?? `${MODEL},openai/gpt-oss-20b`).split(",");
+// the trader uses the large model only, so visitors chatting with Xork keep the other models' daily requests
+const TRADER_MODELS = (process.env.AI_MODELS ?? `${MODEL}`).split(",");
 
 async function askModel(user: string): Promise<{ action: string; option: number | null; reason: string; model: string }> {
   for (let attempt = 0; attempt < 2 * TRADER_MODELS.length; attempt++) {
@@ -240,8 +241,8 @@ async function turn(cycle: number) {
 const chatHits = new Map<string, number[]>();
 let chatDay = { day: "", n: 0 };
 const CHAT_DAILY = Number(process.env.XORK_DAILY_CAP ?? 600);
-// the smaller model first: a visitor waiting on a chat reply needs speed; the larger one is the fallback
-const XORK_MODELS = (process.env.XORK_MODELS ?? `openai/gpt-oss-20b,${MODEL},qwen/qwen3.8-27b`).split(",");
+// the fastest model first: a visitor waiting on a chat reply needs speed; the others are fallbacks
+const XORK_MODELS = (process.env.XORK_MODELS ?? `qwen/qwen3.8-27b,openai/gpt-oss-20b,${MODEL}`).split(",");
 
 // Xork only talks about the pool. A question with none of these words gets a polite redirect without
 // spending a model call (the model sometimes answered recipes anyway).
@@ -272,11 +273,19 @@ async function chat(req: import("node:http").IncomingMessage, res: import("node:
     const last = messages[messages.length - 1].content;
     if (!ON_TOPIC.test(last) && messages.length < 3) return res.end(JSON.stringify({ reply: OFF_TOPIC_REPLY, tools: [], model: "topic check" }));
     let lastErr: unknown;
+    const t0 = Date.now();
     for (const model of XORK_MODELS) {
+      if (Date.now() - t0 > 25_000) { lastErr = Object.assign(new Error("slow"), { status: 429 }); break; }
       try {
         const out = await xorkReply(messages, visitor, { url: LLM_URL, key: LLM_KEY, model }, () => ({ agent: ME, turns: entries.length, record: record(state.trades) }));
         return res.end(JSON.stringify(out, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
-      } catch (e) { lastErr = e; if ((e as { status?: number }).status !== 429) break; }
+      } catch (e) {
+        lastErr = e;
+        const st = (e as { status?: number }).status;
+        // rate limited, timed out or the provider failing: try the next model, then the chain
+        if (st === 429 || (e as Error).name === "TimeoutError" || /model API 5\d\d/.test((e as Error).message)) { lastErr = Object.assign(e as object, { status: 429 }); continue; }
+        break;
+      }
     }
     // every model is rate limited by the provider: answer from the chain directly rather than fail
     if ((lastErr as { status?: number })?.status === 429) {
@@ -324,7 +333,7 @@ while (!stopping) {
     console.log(`${new Date().toISOString().slice(11, 19)} ai  skip   ${(e as Error).message}`);
   }
   // two to three minutes between turns keeps the model inside its free-tier daily limit
-  const base = Number(process.env.AI_INTERVAL_S ?? 300) * 1000;
+  const base = Number(process.env.AI_INTERVAL_S ?? 1800) * 1000;
   const until = Date.now() + base + Math.random() * base / 2;
   while (!stopping && Date.now() < until) await sleep(1000);
 }

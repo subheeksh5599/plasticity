@@ -27,7 +27,7 @@ function stub(fail: (method: string) => unknown = () => undefined) {
   return { reader, calls };
 }
 
-const PREFIX = "My language model is busy, so here is a direct read from the chain. ";
+const PREFIX = "Straight from the chain: ";
 
 test("readsFor picks the reads each kind of question needs", () => {
   assert.deepEqual(readsFor("what fee for 50 XLM?"), { quote: 50, market: false, network: false, recent: false });

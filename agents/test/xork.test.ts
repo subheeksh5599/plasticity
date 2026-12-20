@@ -46,9 +46,9 @@ test("empty and punctuation-only questions get the default reads", () => {
 test("with no model, a question about the AI trader is answered from its status alone", async () => {
   const status = { agent: "GAI", turns: 4, record: { trades: 3, settled: 2, labelled_toxic: 1, pnl_vs_oracle_pusd: 0.5 } };
   const a = await directAnswer("how is the AI trader doing?", undefined, () => status);
-  assert.equal(a.model, "no model (direct chain read)");
+  assert.equal(a.model, "direct chain read");
   assert.deepEqual(a.tools, [{ name: "ai_trader", args: {}, result: status }]);
-  assert.match(a.reply, /^My language model is busy, so here is a direct read from the chain\. The AI trader's record/);
+  assert.match(a.reply, /^Straight from the chain: The AI trader's record/);
 });
 
 test("a read that fails is said plainly, never thrown", async () => {

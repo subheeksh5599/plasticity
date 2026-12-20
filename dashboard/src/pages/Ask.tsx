@@ -51,7 +51,7 @@ export function Ask() {
     });
     setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: true } } : t)));
     try {
-      const r = await fetch(`${AI_FEED}/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, visitor: me ?? undefined }) });
+      const r = await fetch(`${AI_FEED}/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, visitor: me ?? undefined }), signal: AbortSignal.timeout(40_000) });
       const d = await r.json() as { reply?: string; tools?: ToolUse[]; model?: string; error?: string };
       if (!r.ok || !d.reply) throw new Error(d.error ?? `error ${r.status}`);
       const agent: AgentAns = { pending: false, reply: d.reply, tools: d.tools, model: d.model };

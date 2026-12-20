@@ -18,11 +18,12 @@ Facts you can rely on:
 - A small neural network runs inside the pool contract on every swap and sets that swap's fee: 30 bps + max(0, score)/2, capped at 1000 bps.
 - Five minutes after a trade anyone can settle it: the pool prices it against Reflector's oracle; if the trader won it is labelled toxic, and the network's output layer learns one step from it, on chain.
 - How the label works, exactly: compare what the trader gave and got at Reflector's price at settle time. If the trader came out ahead (the pool lost), the trade is TOXIC; if the trader came out behind (the pool gained), it is BENIGN.
-  Examples: sell XLM, then XLM's price rises -> the trader sold too cheap -> pool gained -> BENIGN. Sell XLM, then the price falls -> trader won -> TOXIC.
+  Examples (repeat them exactly, do not rephrase the reasoning): sell XLM, then XLM's price rises -> the trader sold too cheap -> pool gained -> BENIGN. Sell XLM, then the price falls -> the trader sold before the drop -> trader won -> TOXIC.
   Buy XLM, then the price rises -> trader won -> TOXIC. Buy XLM, then the price falls -> BENIGN.
 - The two hidden layers were trained off-chain on 18,277 real mainnet trades plus testnet trades and compiled in; they are frozen. No admin key, no upgrade path.
 - On real mainnet flow the network has no real edge yet (58.2% vs 57.9% for always guessing the majority). Say so if asked.
-- An AI trader (a language model on our server) trades against the pool every few minutes and commits each decision's hash on chain before acting.
+- An AI trader (a language model on our server) trades against the pool about every half hour and commits each decision's hash on chain before acting.
+- Anyone can provide liquidity: the console's Provide liquidity page deposits XLM and PUSD from a passkey wallet, shows their share of the pool, the fees trades since they joined paid them and how much of that came from charging informed trades above the flat 0.30%, and withdraws any time. Liquidity providers are exactly who the network protects. Trade page: swap any size; Overview: a one-click first trade.
 - You also have an on-chain half: a small transformer inside a Soroban contract that answers 37 topics word by word. You are the half that runs on a server.
 Scope: you only talk about Plasticity, this pool, its network, Stellar and trading on it. If a question is about anything else (recipes, general knowledge, coding help, other projects), answer in one short sentence that you only talk about Plasticity, and suggest one question about the pool. Do not answer the off-topic part.
 Rules: questions about "trades on the pool" or "recent trades" need recent_trades; questions about the AI trader need ai_trader; fees for a trade need quote. Use the tools for any live number; never invent numbers. Units: 1 bps = 0.01%, so 30 bps = 0.30% and 102 bps = 1.02%. Plain text only, no markdown (no asterisks, no headings). Plain words, short answers (at most 5 sentences) unless asked for detail. If something is unknown, say so. Testnet only; this is not financial advice.`;
@@ -86,22 +87,17 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: { visit
   return { error: `unknown tool ${name}` };
 }
 
-/** One call to the model API. A 429 (the provider's rate limit) is retried twice, after the wait the
- * provider asks for (Retry-After) or 2 then 4 seconds, at most 8 seconds each. */
+/** One call to the model API, no retry: the provider's free tier allows a fixed number of requests a
+ * day per model, so waiting rarely helps; on a 429 the caller moves to the next model at once.
+ * gpt-oss models reason before answering; "low" keeps a chat reply to a few seconds. */
 async function callModel(llm: { url: string; key: string; model: string }, convo: Record<string, unknown>[], toolChoice: "auto" | "none"): Promise<Response> {
-  let r: Response | undefined;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    r = await fetch(llm.url, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${llm.key}` },
-      body: JSON.stringify({ model: llm.model, temperature: 0.3, messages: convo, tools: TOOLS, tool_choice: toolChoice }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (r.status !== 429 || attempt === 2) return r;
-    const asked = Number(r.headers.get("retry-after"));
-    await new Promise((res) => setTimeout(res, Math.min(8_000, Number.isFinite(asked) && asked > 0 ? asked * 1000 : 2_000 * 2 ** attempt)));
-  }
-  return r!;
+  const extra = llm.model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {};
+  return fetch(llm.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${llm.key}` },
+    body: JSON.stringify({ model: llm.model, temperature: 0.3, max_tokens: 700, messages: convo, tools: TOOLS, tool_choice: toolChoice, ...extra }),
+    signal: AbortSignal.timeout(20_000),
+  });
 }
 
 /** Pick the live reads a question needs, by plain keywords. Used when no language model can answer. */
@@ -138,16 +134,28 @@ export async function directAnswer(question: string, visitor: string | undefined
     tools.push({ name, args, result });
   }
   const lines = tools.map((t) => describe(t.name, t.result as Record<string, any>)).filter(Boolean);
-  return { reply: `My language model is busy, so here is a direct read from the chain. ${lines.join(" ")}`, tools, model: "no model (direct chain read)" };
+  return { reply: `Straight from the chain: ${lines.join(" ")}`, tools, model: "direct chain read" };
+}
+
+/** The reads toolsFor() picks, run in parallel. */
+export async function prefetch(question: string, visitor: string | undefined, aiStatus: () => unknown): Promise<ToolUse[]> {
+  return Promise.all(toolsFor(question).map(async ({ name, args }) => {
+    let result: unknown;
+    try { result = await runTool(name, args, { visitor, aiStatus }); } catch (e) { result = { error: (e as Error).message }; }
+    return { name, args, result };
+  }));
 }
 
 export async function xorkReply(
   messages: Msg[], visitor: string | undefined, llm: { url: string; key: string; model: string }, aiStatus: () => unknown,
 ): Promise<{ reply: string; tools: ToolUse[]; model: string }> {
-  const convo: Record<string, unknown>[] = [{ role: "system", content: SYSTEM + (visitor ? `\nThe visitor's wallet is ${visitor}.` : "") }, ...messages];
-  const used: ToolUse[] = [];
-  for (let round = 0; round < 4; round++) {
-    const r = await callModel(llm, convo, round === 3 ? "none" : "auto");
+  // Read what the question most likely needs before asking the model, and hand it over, so most
+  // answers take one model call instead of a tool round trip.
+  const used: ToolUse[] = await prefetch(messages[messages.length - 1].content, visitor, aiStatus);
+  const reads = used.length ? `\nLive reads taken just now for this question (use them; call a tool only if you need something else):\n${JSON.stringify(used.map((u) => ({ tool: u.name, args: u.args, result: u.result })), (_, v) => (typeof v === "bigint" ? v.toString() : v))}` : "";
+  const convo: Record<string, unknown>[] = [{ role: "system", content: SYSTEM + (visitor ? `\nThe visitor's wallet is ${visitor}.` : "") + reads }, ...messages];
+  for (let round = 0; round < 3; round++) {
+    const r = await callModel(llm, convo, round === 2 ? "none" : "auto");
     if (r.status === 429) throw Object.assign(new Error("Xork is getting a lot of questions right now; try again in a minute."), { status: 429 });
     if (!r.ok) throw new Error(`model API ${r.status}`);
     const body = await r.json() as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
