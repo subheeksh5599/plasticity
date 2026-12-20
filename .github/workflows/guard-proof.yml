@@ -1,7 +1,7 @@
 name: guard-proof
 # Deploys the fee-capped swap contract on testnet against the live pool and records two real
 # swaps through it: one refused on chain (cap below the network's fee), one allowed (cap at the
-# fee). Testnet only, with fresh friendbot accounts; no secrets. Run it by hand from the Actions tab.
+# fee). Testnet only, with fresh friendbot accounts; no secrets. Run it by hand from the repository's Actions tab.
 on:
   workflow_dispatch:
   pull_request:
