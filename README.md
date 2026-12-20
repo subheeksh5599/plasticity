@@ -4,11 +4,26 @@
 
 [![CI](https://github.com/subheeksh5599/plasticity/actions/workflows/ci.yml/badge.svg)](https://github.com/subheeksh5599/plasticity/actions/workflows/ci.yml) [![Tests](https://img.shields.io/badge/tests-295%20passing-16a34a)](#tests) [![Live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml/badge.svg)](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml) [![Release](https://img.shields.io/badge/release-v0.2.0%20attested-2563eb)](https://github.com/subheeksh5599/plasticity/releases/tag/v0.2.0) [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE) **[Live console](https://plasticity-alpha.vercel.app/dashboard/)** · [For judges](JUDGES.md) · [Claims](CLAIMS.md) · [Security](SECURITY.md)
 
-**The problem, measured on real trades.** Liquidity providers earn a fee from everyone who trades
-against their pool. But some traders know the price is about to move (arbitrage bots, mostly) and
-trade just before it does. We read every trade of $1 or more on Stellar mainnet's main XLM/USDC pool
-from 5 to 19 Dec 2026 and valued each at the price five minutes later, as our contract labels trades
-([how](docs/RESULTS.md#real-mainnet-flow), [the trades](training/mainnet/trades.json)):
+**In plain words.** People who put money into a trading pool earn a small fee from every trade. But
+some traders, mostly bots, know the price is about to move and trade just before it does, and that
+money comes out of the pool. On Stellar's main XLM/USDC pool, over two weeks of December 2026, those
+traders took back **$1,997 of the $2,499** in fees its providers earned. Plasticity is a trading pool
+where a small neural network inside the smart contract charges those traders more and everyone else
+the normal fee. No server decides; anyone can check every fee on chain.
+
+**Headline result.** Replayed on four days of real trades it never trained on, Plasticity's best fee
+rule (Pool 10) charged the traders who took money from the pool **1.8 times what they took**, while
+everyone else paid 0.095% more per trade on average. It is a replay of past trades, not a live result; the
+caveats are [below](#results).
+
+**For judges: [the 2-minute path](JUDGES.md)** · **[Live console](https://plasticity-alpha.vercel.app/dashboard/)** · Demo video: *(link to add)* · [Every claim and its status](CLAIMS.md) · Everything in one page: [docs/DETAILS.md](docs/DETAILS.md)
+
+## The problem in numbers
+
+We read every trade of $1 or more on Stellar mainnet's main XLM/USDC pool from 5 to 19 Dec 2026 and
+valued each one at the price five minutes later, the way our contract judges trades
+([how](docs/RESULTS.md#real-mainnet-flow), [the trades](training/mainnet/trades.json)). A trade that
+left the pool worse off is called **toxic**. A **bps** (basis point) is 0.01%.
 
 | 18,277 real trades from 345 accounts, $833,038 of volume | |
 |---|---|
@@ -17,12 +32,14 @@ from 5 to 19 Dec 2026 and valued each at the price five minutes later, as our co
 | What providers kept | **$502**, 6 of every 30 bps |
 | Trades that took money from the pool, by side | buying XLM **67%**, selling XLM 30% |
 
-A flat fee charges the informed trades the same as everyone else.
+The pool charges every one of these trades the same flat 0.30% (30 bps).
 
-**The result on real trades: Pool 10.** Its fee is 30 bps, plus 55 bps when this trade's side of the
-market (buying or selling XLM) has a recent toxic rate of 60% or more, from the pool's own decayed
-record of settled trades (half-life 12 h), and the network scores the trade 0 or more. Every setting
-was picked on mainnet validation days, then scored once on four held-out days:
+## Results
+
+**Pool 10, on a replay of real trades.** Its fee is 30 bps, plus 55 bps when trades on this side of
+the market (buying or selling XLM) have recently been toxic 60% of the time or more, from the pool's
+own record of settled trades (fading by half every 12 hours), and the network doesn't score the trade
+as harmless. Every setting was picked on earlier days, then scored once on the last four:
 
 | 4,394 held-out mainnet trades, **replayed** | Toxic trades charged, of what they took ($211) | Ordinary trades pay |
 |---|---|---|
@@ -45,8 +62,6 @@ was picked on mainnet validation days, then scored once on four held-out days:
 trader) and visitors: 5,794 trades, toxic ones paid **78 bps** against **33 bps** for benign ones, and
 the higher fees charged back **60%** of what toxic trades took (65.47 of 108.71 PUSD,
 [report](evidence/pool-8-live/report.txt)). Every fee replays bit for bit from chain events ([audit](evidence/pool-8-live/audit.txt)).
-
-**For judges: [the 2-minute path](JUDGES.md)** · Live console: https://plasticity-alpha.vercel.app/dashboard/ · Demo video: *(link to add)* · Everything in one long page: [docs/DETAILS.md](docs/DETAILS.md)
 
 ## Who it is for
 
