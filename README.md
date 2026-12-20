@@ -58,6 +58,9 @@ as harmless. Every setting was picked on earlier days, then scored once on the l
 - **Live on testnet** in two 45-minute runs with our agents ([evidence](evidence/pool10/README.md)): 18 of
   the 19 trades it surcharged settled toxic, but our arbitrage bot trades both sides about equally, so the
   rule rarely fires there and charged back 1.3% and 7.4% of the toxic loss. The replay is its case.
+  The pool's own simulated market shows the same limit: with the informed trader on a random side each
+  round, Pool 10 charged it 58 bps against 50 for noise, where pool 8's curve passes the test's 1.5x
+  bar; the test states this rather than holding Pool 10 to that bar.
 - **The network alone does not beat a guess on mainnet** (58.2% right vs 57.9%), and learning on chain there raises everyone's fee.
 
 [Evidence](evidence/pool10/mainnet-replay.json) · rerun: `python3 training/mainnet/side_fee.py` · [every claim and its status](CLAIMS.md)

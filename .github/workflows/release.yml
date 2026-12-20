@@ -55,8 +55,8 @@ jobs:
       - name: Contract tests, including pools 9 and 10
         run: |
           cargo test --workspace
-          cargo test -p plasticity-pool --features surcharge surcharge_
-          cargo test -p plasticity-pool --features side side_
+          cargo test -p plasticity-pool --features surcharge
+          cargo test -p plasticity-pool --features side
 
   build:
     needs: test
