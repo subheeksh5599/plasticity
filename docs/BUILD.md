@@ -40,6 +40,30 @@ What `--yes` does:
 It writes `deployments.testnet.json` (public addresses, Wasm hash) and `agents/.env`
 (testnet secrets, gitignored, mode 600).
 
+## A demo pool on mainnet
+
+`scripts/deploy-mainnet.sh` deploys the same pool contract on Stellar mainnet with real XLM and
+Circle's USDC, priced by Reflector's mainnet feed of external exchange prices
+(`CAFJZQWS…DLN`). It seeds a small pool, makes one swap and settles it about six minutes later,
+then writes `deployments.mainnet.json`. It spends real money from a key you create, so it only
+plans unless you pass `--yes`:
+
+```bash
+stellar keys generate plas-mainnet
+stellar keys address plas-mainnet          # send this address XLM from your own wallet
+stellar tx new change-trust --source plas-mainnet \
+  --line USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN --network mainnet
+# send it a few USDC, then:
+scripts/deploy-mainnet.sh                  # plan: balances, Reflector price, amounts
+scripts/deploy-mainnet.sh --yes            # deploy, seed 20 XLM + matching USDC, swap 1 XLM, settle
+```
+
+`SEED_XLM` and `SWAP_XLM` change the amounts, `RPC` the mainnet RPC endpoint. The seed stays
+withdrawable by `plas-mainnet` with `withdraw`; the pool has no admin key. This is a
+demonstration that the contract, Reflector's mainnet feed and settlement work on mainnet with
+real assets, not a pool for other people's money: on real flow the network has no edge yet
+([docs/RESULTS.md](RESULTS.md#real-mainnet-flow)).
+
 ## The chatbot contract
 
 ```bash
