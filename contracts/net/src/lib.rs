@@ -425,4 +425,63 @@ mod tests {
         let near = |a: f64, b: &serde_json::Value| (a - b.as_f64().unwrap()).abs() < 1e-6;
         assert!(near(benign, &t["from_benign_usd"]) && near(toxic, &t["from_toxic_usd"]), "benign {benign} toxic {toxic}");
     }
+
+    /// The network, the learning rule and pools 9 and 10's fee rules against the Python spec on
+    /// cases `experiments/fuzz.py` makes fresh: three fixed seeds and one from the clock, so
+    /// every run checks inputs no earlier run saw. A failure prints its seed to replay it.
+    #[test]
+    fn fuzz_matches_the_python_spec_on_fresh_inputs() {
+        use std::process::Command;
+        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64;
+        let seed_env = std::env::var("PLASTICITY_FUZZ_SEED").ok().and_then(|v| v.parse::<u64>().ok());
+        let seeds: std::vec::Vec<u64> = match seed_env { Some(s) => std::vec![s], None => std::vec![1, 2, 3, clock % 4_000_000_000 + 1] };
+        let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../experiments/fuzz.py");
+        if Command::new("python3").arg("--version").output().is_err() {
+            std::println!("python3 not found: skipping the fresh-input check (the golden vectors still ran)");
+            return;
+        }
+        let mut cases = 0;
+        for seed in seeds {
+            let out = Command::new("python3").arg(spec).arg(seed.to_string()).arg("3000").output().expect("python3 runs");
+            assert!(out.status.success(), "fuzz.py failed: {}", String::from_utf8_lossy(&out.stderr));
+            let g: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            let mut w = Weights::default();
+            for (i, s) in g["steps"].as_array().unwrap().iter().enumerate() {
+                let t = &s["t"];
+                let u = |k: &str| t[k].as_u64().unwrap() as u32;
+                let inp = Inputs {
+                    size_bps: u("size_bps"), dev_bps: u("dev_bps"), vol_bps: u("vol_bps"), edge_bps: u("edge_bps"),
+                    trader_trades: u("trader_trades"), trader_toxic: u("trader_toxic"), away: u("away") == 1,
+                };
+                let at = |what: &str| std::format!("seed {seed} step {i}: {what} (replay: PLASTICITY_FUZZ_SEED={seed})");
+                let x = encode(&inp);
+                assert_eq!(x.to_string(), s["x"].as_str().unwrap(), "{}", at("input bits"));
+                let (h1, h2) = forward(x);
+                assert_eq!(h1.to_string(), s["h1"].as_str().unwrap(), "{}", at("layer 1"));
+                assert_eq!(h2 as u64, s["h2"].as_u64().unwrap(), "{}", at("layer 2"));
+                let sc = w.score(h2);
+                assert_eq!(sc as i64, s["score"].as_i64().unwrap(), "{}", at("score"));
+                assert_eq!(fee_bps(sc) as u64, s["fee"].as_u64().unwrap(), "{}", at("pool 8 fee"));
+                assert_eq!(surcharge_fee_bps(sc) as u64, s["surcharge_fee"].as_u64().unwrap(), "{}", at("pool 9 fee"));
+                let side = s["side"].as_array().unwrap();
+                let hit = side_hits(side[0].as_i64().unwrap() as i128, side[1].as_i64().unwrap() as i128);
+                assert_eq!(hit, s["side_hit"].as_bool().unwrap(), "{}", at("pool 10 side rate"));
+                assert_eq!(side_fee_bps(sc, hit) as u64, s["side_fee"].as_u64().unwrap(), "{}", at("pool 10 fee"));
+                let changed = w.learn(h2, s["label"].as_i64().unwrap() as i32);
+                assert_eq!(changed, s["changed"].as_bool().unwrap(), "{}", at("learned or not"));
+                assert_eq!(w.bias as i64, s["bias"].as_i64().unwrap(), "{}", at("bias"));
+                let pw: std::vec::Vec<i32> = s["w"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as i32).collect();
+                assert_eq!(pw.as_slice(), &w.w[..], "{}", at("output weights"));
+                cases += 1;
+            }
+            for (i, d) in g["decay"].as_array().unwrap().iter().enumerate() {
+                let v: i128 = d[0].as_str().unwrap().parse().unwrap();
+                let dl = d[1].as_u64().unwrap() as u32;
+                let want: i128 = d[2].as_str().unwrap().parse().unwrap();
+                assert_eq!(side_decay(v, dl), want, "seed {seed} decay {i}: v={v} dl={dl}");
+                cases += 1;
+            }
+        }
+        std::println!("{cases} fresh cases matched the Python spec");
+    }
 }
