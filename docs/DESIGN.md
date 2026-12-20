@@ -9,7 +9,7 @@ is settled later against the oracle price, and the settlement is the training la
 ```
  swap(trader, token_in, amount_in, min_out)            settle(trader, n)   — anyone, after settle_ledgers
  ───────────────────────────────────────────            ─────────────────────────────────────────────
- read inputs from state, the trade, the oracle          read the oracle price now
+ read inputs from state, the trade, the oracle          read Reflector's price at maturity (swap time + delay)
  x  = encode(inputs)            64 bits                 pool_pnl = value of what the pool got
  h1 = layer1(x)                 64 bits, trained                 − value of what it gave, at that price
  h2 = layer2(h1)                32 bits, trained        label = +1 (toxic) if pool_pnl < 0, else −1
@@ -19,7 +19,10 @@ is settled later against the oracle price, and the settlement is the training la
 ```
 
 Layer 2 is stored with the trade, so `settle` trains on exactly what the network saw at swap
-time, even though the pool has moved since.
+time, even though the pool has moved since. The swap's timestamp is stored too, and `settle`
+asks Reflector for its record at the trade's maturity (`price(asset, timestamp)`), so the label
+doesn't depend on when someone settles; with no record for that round it refuses with
+`NoMaturityPrice`. Pools 8 and 9, deployed before this, read Reflector's latest price at settle.
 
 `run_model(caller, size_bps, dev_bps, vol_bps, edge_bps, trader_trades, trader_toxic, away)`
 and `infer(caller, x)` run the same forward pass on inputs the caller chooses, with the

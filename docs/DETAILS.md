@@ -37,7 +37,8 @@ In Plasticity the model is the contract. An integer neural network (64 â†’ 64 â†
 into the pool's Wasm, reads its inputs from the chain at swap time, sets the fee in the same
 transaction, and learns from Reflector-priced labels when anyone settles a trade. No server sets a
 fee, the contract exports no admin or setter function, and every fee the pool has charged replays
-bit for bit from chain events: 6,495 swaps and 6,467 settles on 20 Dec. That part is done, and you
+bit for bit from chain events: 5,792 swaps and 5,764 settles in the 20 Dec
+[audit](../evidence/pool-8-live/audit.txt). That part is done, and you
 can check it in [six calls](../README.md#verify-in-6-calls).
 
 What is still open is the economics: whether a learned fee wins back what informed traders take
