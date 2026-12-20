@@ -137,6 +137,7 @@ export function Earn() {
                   <dt className="text-muted-foreground">Of that, above a flat 0.30%</dt><dd className="num font-medium text-primary">{since ? `+${usd(sinceExtra)} PUSD` : "—"}</dd>
                   <dt className="text-muted-foreground">Your part of what informed traders took</dt><dd className="num">{since ? `${usd(sinceTaken)} PUSD` : "—"}</dd>
                 </dl>
+                {shares !== null && shares > 0n && <p className="text-xs text-muted-foreground">Your share is fixed; what it holds moves with trading. Right after a deposit the XLM and PUSD amounts can differ from what you put in by a percent or two, because every trade shifts the pool's mix; the fees are added on top.</p>}
                 {shares !== null && shares > 0n && !since && <p className="text-xs text-muted-foreground">This browser didn't see your deposit, so it can't tell which trades came after it.</p>}
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="flex flex-col gap-1">

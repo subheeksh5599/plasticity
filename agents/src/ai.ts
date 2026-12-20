@@ -241,7 +241,12 @@ const chatHits = new Map<string, number[]>();
 let chatDay = { day: "", n: 0 };
 const CHAT_DAILY = Number(process.env.XORK_DAILY_CAP ?? 600);
 // the smaller model first: a visitor waiting on a chat reply needs speed; the larger one is the fallback
-const XORK_MODELS = (process.env.XORK_MODELS ?? `openai/gpt-oss-20b,${MODEL}`).split(",");
+const XORK_MODELS = (process.env.XORK_MODELS ?? `openai/gpt-oss-20b,${MODEL},qwen/qwen3.8-27b`).split(",");
+
+// Xork only talks about the pool. A question with none of these words gets a polite redirect without
+// spending a model call (the model sometimes answered recipes anyway).
+const ON_TOPIC = /\b(fee|fees|pool|trad\w*|swap\w*|xlm|lumens?|pusd|usdc|stellar|soroban|price|oracle|reflector|network|model|toxic|benign|ai|agent|xork|plasticity|liquidity|deposit|withdraw|lp|provider|settle\w*|contract|wallet|passkey|admin|buy|sell|arbitrage|bot|earn|money|bps|learn\w*|chain|testnet|mainnet|weights?|score|risk|safe|hi|hello|hey|help|what are you)\b/i;
+const OFF_TOPIC_REPLY = "I only talk about Plasticity: its fees, trades, the network that sets them, and providing liquidity. Try: what fee would I pay to sell 50 XLM right now?";
 function chatLimited(ip: string) {
   const now = Date.now();
   const h = (chatHits.get(ip) ?? []).filter((t) => now - t < 60_000);
@@ -264,6 +269,8 @@ async function chat(req: import("node:http").IncomingMessage, res: import("node:
       .slice(-12).map((m) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 1500) }));
     if (!messages.length || messages[messages.length - 1].role !== "user") { res.statusCode = 400; return res.end('{"error":"no question"}'); }
     const visitor = parsed.visitor && /^[GC][A-Z2-7]{55}$/.test(parsed.visitor) ? parsed.visitor : undefined;
+    const last = messages[messages.length - 1].content;
+    if (!ON_TOPIC.test(last) && messages.length < 3) return res.end(JSON.stringify({ reply: OFF_TOPIC_REPLY, tools: [], model: "topic check" }));
     let lastErr: unknown;
     for (const model of XORK_MODELS) {
       try {
@@ -317,7 +324,7 @@ while (!stopping) {
     console.log(`${new Date().toISOString().slice(11, 19)} ai  skip   ${(e as Error).message}`);
   }
   // two to three minutes between turns keeps the model inside its free-tier daily limit
-  const base = Number(process.env.AI_INTERVAL_S ?? 120) * 1000;
+  const base = Number(process.env.AI_INTERVAL_S ?? 300) * 1000;
   const until = Date.now() + base + Math.random() * base / 2;
   while (!stopping && Date.now() < until) await sleep(1000);
 }

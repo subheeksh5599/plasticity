@@ -69,5 +69,5 @@ its live checks is in [`evidence/pool-8-live/`](evidence/pool-8-live/README.md).
 | | Status |
 |---|---|
 | Mainnet deployment | **Not yet.** Testnet only; nothing deployed or spent on mainnet. `scripts/deploy-mainnet.sh` is for others, not run |
-| Real users | **Not yet.** In the 20 Dec snapshot, 4 of pool 8's 5,794 trades came from visitors; the rest from our agents |
+| Real users | **Not yet.** In the 20 Dec snapshot, 4 of pool 8's 5,794 trades came from wallets that are not our agents, and some of those were our own test wallets (the Overview leaves them out of "Outside traders"); the rest came from our agents |
 | Third-party audit | **Not yet.** See [SECURITY.md](SECURITY.md) |
