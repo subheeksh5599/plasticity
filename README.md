@@ -6,6 +6,7 @@
 
 [![Tests](https://img.shields.io/badge/tests-57%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
+[![Live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml/badge.svg)](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
@@ -133,7 +134,24 @@ hackathon, DeFi & Savings track. Submission text: [SUBMISSION.md](SUBMISSION.md)
 
 ## Verify it yourself
 
-Both commands read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
+These checks also run every 6 hours on GitHub's machines against the live contracts
+([live checks](https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml)): `verify-deployment`,
+`verify`, `audit` and `report`, with the output and `verification.testnet.json` kept on each run.
+
+Four read-only calls with the Stellar CLI, no funded account needed (`--send=no` simulates):
+
+```bash
+POOL=CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+CHAT=CAOFM4VSHBANF6XUQHHSY5FSSXDDGY3WH6ZZ7D3QKHGFXCVQVE72K3WH
+stellar keys generate reader --network testnet --fund   # a throwaway testnet key; calls below send nothing
+call() { stellar contract invoke --network testnet --source-account reader --send=no --id "$@"; }
+call $POOL -- model     # shape and SHA-256 of the trained layers compiled into the Wasm
+call $POOL -- net       # the learning output layer now, and how many steps it has taken
+call $POOL -- price     # pool price and Reflector's price, 14 decimals
+call $CHAT -- model     # the chatbot's weights hash and the pool it reads
+```
+
+The commands below read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
 This output was recorded against live pool 8 on 19 Dec 2026 ([`evidence/pool-8-live/`](evidence/pool-8-live/)):
 
 ```
