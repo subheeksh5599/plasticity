@@ -48,6 +48,19 @@ Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Ste
 
 Sending someone else to try it? [docs/TRY-IT.md](docs/TRY-IT.md) is the same walk-through on one page.
 
+## Run it yourself
+
+Rust with the `wasm32v1-none` target, the Stellar CLI and Node 22. No keys needed to check the live pool:
+
+```bash
+git clone https://github.com/subheeksh5599/plasticity && cd plasticity
+cargo test --workspace                       # the contracts and the network against its spec
+cd agents && npm ci && npm run verify        # the live pool's refusals, read from testnet
+cd ../dashboard && npm ci && npm run dev     # the console on http://localhost:5174
+```
+
+Everything else, including deploying your own pool, is in [Run it locally](#run-it-locally) and [docs/BUILD.md](docs/BUILD.md).
+
 ## What it did on the live pool
 
 Pool 8 has run since 19 Dec on testnet, with three ordinary traders, an arbitrage bot, an AI
@@ -100,6 +113,7 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 ## Table of contents
 
 - [Try it in two minutes](#try-it-in-two-minutes)
+- [Run it yourself](#run-it-yourself)
 - [What it did on the live pool](#what-it-did-on-the-live-pool)
 - [Stellar tools used](#stellar-tools-used)
 - [Live status](#live-status)
@@ -109,7 +123,6 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 - [What Plasticity is NOT](#what-plasticity-is-not)
 - [How it works](#how-it-works)
 - [The network](#the-network)
-- [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
 - [Build on it: the network from another contract](#build-on-it-the-network-from-another-contract)
 - [Architecture](#architecture)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
@@ -117,6 +130,7 @@ run by [`guard-proof.yml`](.github/workflows/guard-proof.yml)):
 - [Attack → test](#attack--test)
 - [Cost](#cost)
 - [Limitations](#limitations)
+- [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
 - [Project layout](#project-layout)
 - [Tests](#tests)
 - [Run it locally](#run-it-locally)
@@ -263,27 +277,6 @@ and writes [`experiments/weights.json`](experiments/weights.json);
 [`experiments/net.py`](experiments/net.py) is the spec; the Rust crate and the audit's
 TypeScript copy are both tested against its golden vectors bit for bit.
 
-## Talk to Xork: a transformer in a contract, and an agent
-
-The console's [Talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask) page is a chat
-with two halves. The on-chain half is a network inside a Soroban contract ([`contracts/chat`](contracts/chat/src/lib.rs)). It is
-a 2-layer integer transformer (2 heads, d=48, context 80, about 71,000 int8 weights compiled into
-the Wasm) trained on 37 topics about Plasticity. Each word is one `next_token` call to the
-contract, run free by simulation; the page shows the raw call and result for every word, and
-re-runs the same step in the browser from the published weights to show both agree.
-
-When an answer needs a live number, the model writes a tool token (`[price]`, `[oracle]`,
-`[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract.
-
-The page sends a message to the contract only when it matches one of the 357 phrasings the model
-was trained on, because off those the small model often answers a different question. Anything
-else goes to Xork's agent ([`agents/src/xork.ts`](agents/src/xork.ts)): a language model on our
-server that learns about the pool only through five read-only tools (prices, a fee quote from the
-network, recent trades, the network's state, the AI trader's record), each call listed under its
-answer. It signs nothing, declines anything off-topic, and a small icon under each reply shows which half wrote it.
-
-The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
-
 ## Build on it: the network from another contract
 
 The network is a public contract function, so any Soroban contract can ask it about a trade in the
@@ -408,6 +401,27 @@ being extended to 30 days. They only have to live until settlement, about five m
 - **Identity resets.** A trader can move to a fresh address to clear its record; the other five inputs don't depend on identity.
 - **Passkey wallets are smart accounts on testnet.** The passkey stays in your device's authenticator; the relay pays fees and can only sponsor wallet creation and calls into the pool, so it cannot sign for you. A quick test key kept in local storage is offered as a fallback for browsers without passkeys.
 - **Testnet only.**
+
+## Talk to Xork: a transformer in a contract, and an agent
+
+The console's [Talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask) page is a chat
+with two halves. The on-chain half is a network inside a Soroban contract ([`contracts/chat`](contracts/chat/src/lib.rs)). It is
+a 2-layer integer transformer (2 heads, d=48, context 80, about 71,000 int8 weights compiled into
+the Wasm) trained on 37 topics about Plasticity. Each word is one `next_token` call to the
+contract, run free by simulation; the page shows the raw call and result for every word, and
+re-runs the same step in the browser from the published weights to show both agree.
+
+When an answer needs a live number, the model writes a tool token (`[price]`, `[oracle]`,
+`[trades]`, `[steps]`) and the chat contract's `live()` reads it from the pool contract.
+
+The page sends a message to the contract only when it matches one of the 357 phrasings the model
+was trained on, because off those the small model often answers a different question. Anything
+else goes to Xork's agent ([`agents/src/xork.ts`](agents/src/xork.ts)): a language model on our
+server that learns about the pool only through five read-only tools (prices, a fee quote from the
+network, recent trades, the network's state, the AI trader's record), each call listed under its
+answer. It signs nothing, declines anything off-topic, and a small icon under each reply shows which half wrote it.
+
+The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
 ## Project layout
 

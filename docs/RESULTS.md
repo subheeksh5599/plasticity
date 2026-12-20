@@ -65,6 +65,22 @@ than any input the network reads (area under the curve 0.78 for direction alone,
 not a skill: it flips when the market turns, so no fee should be built on it, and the network does
 not read it.
 
+**Two more inputs, tested and not adopted.** We tried the two causes this page names, on the same
+held-out days ([`training/mainnet/try_inputs.py`](../training/mainnet/try_inputs.py)): oracle age
+(seconds since the last five-minute price the contract can see) and trader timing (seconds since
+that trader's previous trade).
+
+| A logistic model on | Validation AUC | Test AUC | Test accuracy (guess: 57.9%) |
+|---|---|---|---|
+| The network's current inputs | 0.587 | 0.626 | 56.1% |
+| + oracle age | 0.537 | 0.654 | 59.7% |
+| + trader timing | 0.594 | 0.621 | 55.9% |
+| + both | 0.541 | 0.652 | 60.7% |
+
+Oracle age helped on the test days but hurt on validation, and the settings are picked on
+validation, so the gain isn't one we can rely on; trader timing changed nothing. The network keeps
+its inputs, and real mainnet flow stays an open problem.
+
 What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
 75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
 
