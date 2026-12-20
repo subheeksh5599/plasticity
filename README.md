@@ -11,12 +11,13 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 ![Stack](https://img.shields.io/badge/Soroban%20·%20Reflector%20·%20Passkey%20Kit%20·%20React-14151a)
 
+[![Watch the demo](https://img.shields.io/badge/▶%20Watch%20the%20demo-4%3A32-ff0000?logo=youtube)](https://youtu.be/Szthjb0XqXc)
 [![Live console](https://img.shields.io/badge/▶%20Live%20console-testnet-c8f031)](https://plasticity-alpha.vercel.app/dashboard/)
 [![Judge path](https://img.shields.io/badge/Judges-2--minute%20path-2563eb)](JUDGES.md)
 [![Claims](https://img.shields.io/badge/Every%20claim-with%20its%20evidence-6b7280)](CLAIMS.md)
 [![Run it](https://img.shields.io/badge/Run%20it-locally-24292f)](#full-command-reference)
 
-**[ Try it in two minutes ↓ ](#-try-it-in-two-minutes)** · **[ Verify every claim ↓ ](#verify-every-claim-in-six-calls)** · **[ Architecture ↓ ](#architecture)** · **[ Status table ↓ ](#whats-real--the-status-table)**
+**[ Watch the demo ↗ ](https://youtu.be/Szthjb0XqXc)** · **[ Try it in two minutes ↓ ](#-try-it-in-two-minutes)** · **[ Verify every claim ↓ ](#verify-every-claim-in-six-calls)** · **[ Architecture ↓ ](#architecture)** · **[ Status table ↓ ](#whats-real--the-status-table)**
 
 Built for **Build Your Bridge** (Stellar Chile · Stellar Türkiye · Rise In) · Track: *DeFi & Savings*. MIT licensed.
 
@@ -63,8 +64,17 @@ learn = one step on the output layer from that label             no admin, no se
 | TypeScript SDK | `plasticity-sdk` 0.1.0: typed clients for pools 8, 9 and 10, the guard and the router; quote, simulate and build swaps for the caller to sign | [`sdk/`](sdk/README.md) |
 | Tests | 295 passing, CI green; live checks against testnet every 6 hours | [Tests](#tests) |
 
+## ▶ Demo
+
+[![Plasticity demo: the live console on Stellar testnet](docs/media/demo-poster.webp)](https://youtu.be/Szthjb0XqXc)
+
+**[Watch on YouTube (4:32)](https://youtu.be/Szthjb0XqXc)** · [Live console](https://plasticity-alpha.vercel.app/dashboard/) · [The 2-minute judge path](JUDGES.md)
+
+*One take on the live testnet console: a one-click passkey trade, the model run on the contract, a liquidity deposit, Xork, the AI trader's on-chain check, every trade and the network's learning steps.*
+
 ## Updates
 
+- **2026-12-20 · Demo video.** The live console end to end, 4:32. [YouTube](https://youtu.be/Szthjb0XqXc)
 - **2026-12-20 · Provide liquidity page.** Deposit from a passkey wallet, see your share and what trades since you joined paid you against a flat 0.30% pool, withdraw. [`#/earn`](https://plasticity-alpha.vercel.app/dashboard/#/earn)
 - **2026-12-20 · One-click first trade.** Passkey wallet, test tokens, a live fee and a 10 XLM swap from one button on the Overview; a funded wallet skips the faucet. [Overview](https://plasticity-alpha.vercel.app/dashboard/)
 - **2026-12-20 · v0.2.0 released with attested builds**; the guard deployed from its attested file. [release](https://github.com/subheeksh5599/plasticity/releases/tag/v0.2.0)
@@ -102,6 +112,7 @@ took. That is a replay, not a live result; the network alone **does not beat a g
 ## Table of contents
 
 - [Live status](#live-status)
+- [▶ Demo](#-demo)
 - [Updates](#updates)
 - [The 20-second pitch](#the-20-second-pitch)
 - [▶ Try it in two minutes](#-try-it-in-two-minutes)
