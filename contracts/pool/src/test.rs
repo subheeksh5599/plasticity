@@ -709,3 +709,80 @@ fn settle_needs_a_record_from_the_trades_own_window() {
     assert_eq!(w.pool.try_settle(&id.trader, &id.n).unwrap_err().unwrap(), Error::NoMaturityPrice.into());
     assert!(!w.pool.trade(&id.trader, &id.n).unwrap().settled, "nothing changed");
 }
+
+// --- what liquidity providers hold ----------------------------------------------------------
+
+/// Value of one share at the oracle price, in B, scaled by 1e12.
+fn oracle_value_per_share(w: &World) -> i128 {
+    w.pool_value() * 1_000_000_000_000 / w.pool.total_shares()
+}
+
+/// When the pool sits at the oracle price, every trade is at a worse price than the oracle's,
+/// so whatever its size or direction it adds to what providers hold. (Providers lose only to
+/// trades against a pool that is off the oracle: the flow the network prices.)
+#[test]
+fn a_swap_at_the_oracle_price_never_costs_providers() {
+    for a_in in [true, false] {
+        for bps in [1i128, 10, 50, 200, 1_000, 2_000] {
+            let w = world();
+            let lp = w.funded(1_000_000 * UNIT);
+            w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+            let before = w.pool_value();
+            let t = w.funded(100_000 * UNIT);
+            let amount = 100_000 * UNIT * bps / 10_000;
+            w.pool.swap(&t, if a_in { &w.a } else { &w.b }, &amount, &0);
+            assert!(w.pool_value() > before, "a_in {a_in}, {bps} bps of the reserve: providers lost value");
+        }
+    }
+}
+
+/// Ordinary two-way flow at a steady price: the providers end up with what the fees charged,
+/// and the pool's value at the oracle grows by about that much.
+#[test]
+fn providers_keep_the_fees_that_ordinary_round_trips_pay() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    let shares = w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let deposited = 200_000 * UNIT; // at the oracle price of 1
+    let mut fees = 0i128; // in B, at the oracle price of 1
+    for i in 0..40 {
+        let t = w.funded(10_000 * UNIT);
+        let amount = (50 + 10 * i as i128) * UNIT;
+        let q = w.pool.quote(&t, &w.a, &amount);
+        let id = w.pool.swap(&t, &w.a, &amount, &0);
+        fees += amount * q.fee_bps as i128 / 10_000;
+        let back = w.pool.trade(&id.trader, &id.n).unwrap().amount_out;
+        let q2 = w.pool.quote(&t, &w.b, &back);
+        w.pool.swap(&t, &w.b, &back, &0);
+        fees += back * q2.fee_bps as i128 / 10_000;
+        w.advance(1);
+    }
+    let (a, b) = w.pool.withdraw(&lp, &(shares - 1_000)); // all but a dust of shares
+    let got = a + b; // at the oracle price of 1
+    assert!(got > deposited, "the provider came out ahead");
+    let earned = got - deposited;
+    println!("fees charged {fees}, provider earned {earned}");
+    assert!(earned * 100 >= fees * 95, "earned {earned} is at least 95% of the {fees} the fees charged");
+    assert!(earned <= fees + 10, "and not more than the fees: nothing else pays providers here");
+}
+
+/// Another provider joining or leaving at the current ratio moves no value between providers.
+#[test]
+fn deposits_and_withdrawals_do_not_move_value_between_providers() {
+    let w = world();
+    let first = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&first, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(100_000 * UNIT);
+    for i in 0..10 {
+        w.pool.swap(&t, if i % 2 == 0 { &w.a } else { &w.b }, &((200 + 37 * i) * UNIT), &0);
+    }
+    let v0 = oracle_value_per_share(&w);
+    let second = w.funded(1_000_000 * UNIT);
+    let (ra, rb) = w.pool.reserves();
+    let s2 = w.pool.deposit(&second, &(30_000 * UNIT), &(30_000 * UNIT * rb / ra));
+    let v1 = oracle_value_per_share(&w);
+    assert!((v1 - v0).abs() <= 2, "a deposit changed value per share: {v0} -> {v1}");
+    w.pool.withdraw(&second, &s2);
+    let v2 = oracle_value_per_share(&w);
+    assert!(v2 + 2 >= v0, "a withdrawal took value from the providers who stayed: {v0} -> {v2}");
+}
