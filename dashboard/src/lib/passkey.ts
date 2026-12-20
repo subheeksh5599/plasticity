@@ -76,6 +76,7 @@ export async function create(): Promise<string> {
 export async function faucet(address: string) {
   const res = await fetch(`${RELAY}/faucet`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) });
   const body = await res.json().catch(() => ({}));
+  if (res.status === 429) throw new Error("Test tokens are limited per network each day, and this network has used them. Your wallet is saved: try again from another network or tomorrow.");
   if (!res.ok || !body.success) throw new Error(body.message ?? `faucet answered ${res.status}`);
   return body.data as { hash: string };
 }

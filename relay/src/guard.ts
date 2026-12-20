@@ -52,7 +52,7 @@ export type Route = "faucet" | "relay";
  *  creation, a few swaps and a few model runs. Daily caps are tunable from the environment. */
 export function relayLimits(route: Route, env: Record<string, string | undefined> = process.env) {
   if (route === "faucet") {
-    return { perAddress: [1, DAY], perIp: [4, DAY], global: [envInt(env, "RELAY_FAUCET_DAILY_CAP", 200), DAY] } as const;
+    return { perAddress: [1, DAY], perIp: [envInt(env, "RELAY_FAUCET_PER_IP", 4), DAY], global: [envInt(env, "RELAY_FAUCET_DAILY_CAP", 200), DAY] } as const;
   }
   return { perAddress: [0, 0], perIp: [20, MINUTE], global: [envInt(env, "RELAY_DAILY_CAP", 2000), DAY] } as const;
 }

@@ -39,7 +39,14 @@ export function FirstTrade() {
       if (have && have.xlm >= 12n * UNIT) mark(1, "done", "already funded");
       else {
         try { await pk.faucet(id); mark(1, "done", "200 XLM and 2,000 PUSD"); }
-        catch (e) { if (/once|already|too many/i.test((e as Error).message)) mark(1, "done", "already funded"); else throw e; }
+        catch (e) {
+          // "already funded" is only true if the wallet now holds tokens; a rate limit on a new
+          // wallet must stop here, not swap from an empty wallet and fail with a confusing error
+          await refreshWallet();
+          const now = useApp.getState().pkBal;
+          if (now && now.xlm >= 12n * UNIT) mark(1, "done", "already funded");
+          else throw e;
+        }
       }
       await refreshWallet();
       i = 2; mark(2, "busy");

@@ -18,7 +18,7 @@ curl -s "https://friendbot.stellar.org/?addr=$SPONSOR" >/dev/null || true
 (cd relay && npm run build --silent >/dev/null)
 "${SSH[@]}" "mkdir -p $DIR/dist"
 scp -q -o BatchMode=yes relay/dist/relay.mjs "$VPS:$DIR/dist/relay.mjs"
-{ echo "SPONSOR_SECRET=$(stellar keys show plas-relay)"; echo "ISSUER_SECRET=$(stellar keys show plas-issuer)"; echo "PORT=8798"; } \
+{ echo "SPONSOR_SECRET=$(stellar keys show plas-relay)"; echo "ISSUER_SECRET=$(stellar keys show plas-issuer)"; echo "PORT=8798"; echo "RELAY_FAUCET_PER_IP=15"; } \
   | "${SSH[@]}" "umask 077; cat > $DIR/.env"
 "${SSH[@]}" "cat > $DIR/start.sh" <<'EOF'
 #!/bin/bash
