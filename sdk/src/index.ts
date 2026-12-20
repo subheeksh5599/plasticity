@@ -185,7 +185,13 @@ export async function routerBest(t: TradeArgs & { maxFeeBps: number }, c: Connec
 // `signAndSend({ signTransaction })`. The source account defaults to the trader when the
 // trader is a G... account; pass `publicKey` for a different payer.
 
-const source = (trader: string, c: Connection) => c.publicKey ?? (trader.startsWith("G") ? trader : undefined);
+const source = (trader: string, c: Connection) => {
+  const payer = c.publicKey ?? (trader.startsWith("G") ? trader : undefined);
+  // a contract wallet (C...) can't pay a transaction's fee: without a payer the transaction
+  // would be built with a null source account and could never be sent
+  if (!payer) throw new Error(`trader ${trader} is a contract wallet: pass publicKey, the G... account that pays the fee`);
+  return payer;
+};
 
 /** A swap on a pool (default pool 8). The pool reverts if the output is below `minOut`. */
 export function buildSwap(t: TradeArgs & { minOut: bigint }, c: Connection & { pool?: string } = {}) {

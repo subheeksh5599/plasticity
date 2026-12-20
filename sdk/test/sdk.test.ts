@@ -360,3 +360,12 @@ test("a client made for another contract id calls that contract", async () => {
   assert.deepEqual(simulated.map((t) => call(t).contract), [other, other]);
   assert.equal(sdk.pool10Client({ pool: other }).options.contractId, other);
 });
+
+test("a contract-wallet trader with no payer is refused, not built with a null source", async () => {
+  const sdk = await import("../dist/index.js");
+  const wallet = "CBCVKJEKNVRNDUYSQAW74VW7JN7A2SJPEQHH6BPJAW4CDLWGNR2WX2QQ";
+  assert.throws(
+    () => sdk.buildSwap({ trader: wallet, tokenIn: sdk.TESTNET.tokens.XLM, amountIn: 10n, minOut: 0n }, { rpcUrl: "http://127.0.0.1:1" }),
+    /contract wallet/,
+  );
+});

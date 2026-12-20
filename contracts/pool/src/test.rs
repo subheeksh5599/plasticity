@@ -786,3 +786,161 @@ fn deposits_and_withdrawals_do_not_move_value_between_providers() {
     let v2 = oracle_value_per_share(&w);
     assert!(v2 + 2 >= v0, "a withdrawal took value from the providers who stayed: {v0} -> {v2}");
 }
+
+// --- edges and failure paths ------------------------------------------------------------
+
+fn liquid_world<'a>() -> World<'a> {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    w
+}
+
+/// What `quote` promises is exactly what `swap` does, for every size and direction.
+#[test]
+fn quote_is_exactly_what_swap_does() {
+    for a_in in [true, false] {
+        for amount in [1i128, 17, UNIT, 37 * UNIT, 1_000 * UNIT, 20_000 * UNIT] {
+            let w = liquid_world();
+            let t = w.funded(100_000 * UNIT);
+            let tin = if a_in { &w.a } else { &w.b };
+            let q = w.pool.quote(&t, tin, &amount);
+            if q.amount_out <= 0 {
+                // dust that would pay out nothing is refused, not taken
+                assert_eq!(w.pool.try_swap(&t, tin, &amount, &0).unwrap_err().unwrap(), Error::Slippage.into());
+                continue;
+            }
+            let id = w.pool.swap(&t, tin, &amount, &0);
+            let tr = w.pool.trade(&id.trader, &id.n).unwrap();
+            assert_eq!((tr.amount_out, tr.fee_bps, tr.score), (q.amount_out, q.fee_bps, q.score), "a_in {a_in}, amount {amount}");
+            assert_eq!((tr.hidden, tr.h2), (q.hidden, q.h2));
+        }
+    }
+}
+
+/// `min_out` at exactly the quote goes through; one unit more is refused and moves nothing.
+#[test]
+fn min_out_is_exact() {
+    let w = liquid_world();
+    let t = w.funded(10_000 * UNIT);
+    let q = w.pool.quote(&t, &w.a, &(100 * UNIT));
+    let before = w.pool.reserves();
+    assert_eq!(w.pool.try_swap(&t, &w.a, &(100 * UNIT), &(q.amount_out + 1)).unwrap_err().unwrap(), Error::Slippage.into());
+    assert_eq!(w.pool.reserves(), before, "a refused swap moves nothing");
+    w.pool.swap(&t, &w.a, &(100 * UNIT), &q.amount_out);
+}
+
+/// Negative or zero amounts are refused everywhere they can be passed.
+#[test]
+fn negative_and_zero_amounts_are_refused() {
+    let w = liquid_world();
+    let t = w.funded(10_000 * UNIT);
+    assert_eq!(w.pool.try_swap(&t, &w.a, &-1, &0).unwrap_err().unwrap(), Error::BadAmount.into());
+    assert_eq!(w.pool.try_deposit(&t, &0, &UNIT).unwrap_err().unwrap(), Error::BadAmount.into());
+    assert_eq!(w.pool.try_deposit(&t, &UNIT, &-UNIT).unwrap_err().unwrap(), Error::BadAmount.into());
+    assert_eq!(w.pool.try_withdraw(&t, &0).unwrap_err().unwrap(), Error::NotEnoughShares.into());
+    assert_eq!(w.pool.try_withdraw(&t, &-5).unwrap_err().unwrap(), Error::NotEnoughShares.into());
+    // a deposit too small to mint a share is refused rather than taken
+    assert_eq!(w.pool.try_deposit(&t, &1, &1).is_ok(), true, "one unit each still mints one share at a 1:1 pool");
+}
+
+/// A pool can't be made with the same token on both sides.
+#[test]
+fn a_pool_of_one_token_is_refused() {
+    let w = world();
+    let (env, a, oracle) = (w.env.clone(), w.a.clone(), w.oracle.address.clone());
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        env.register(Pool, (a.clone(), a.clone(), oracle.clone(), Asset::Other(Symbol::new(&env, "A")), SETTLE, 600u64, 6u32))
+    }));
+    assert!(r.is_err(), "same token twice must be refused");
+}
+
+/// The last provider out takes exactly the reserves, fees included, and leaves the pool empty.
+#[test]
+fn the_last_provider_takes_everything_left() {
+    let w = world();
+    let lp = w.funded(1_000_000 * UNIT);
+    let shares = w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    let t = w.funded(100_000 * UNIT);
+    for i in 0..20 {
+        w.pool.swap(&t, if i % 2 == 0 { &w.a } else { &w.b }, &((100 + i) * UNIT), &0);
+    }
+    let reserves = w.pool.reserves();
+    assert_eq!(w.pool.withdraw(&lp, &shares), reserves);
+    assert_eq!((w.pool.reserves(), w.pool.total_shares()), ((0, 0), 0));
+    assert_eq!(TokenClient::new(&w.env, &w.a).balance(&w.pool.address), 0);
+    assert_eq!(TokenClient::new(&w.env, &w.b).balance(&w.pool.address), 0);
+}
+
+/// Every fee the network sets stays within the base and the cap, whatever the flow.
+#[test]
+fn every_fee_stays_between_the_base_and_the_cap() {
+    let w = liquid_world();
+    let mut rng = Rng(99);
+    let traders: std::vec::Vec<Address> = (0..3).map(|_| w.funded(1_000_000 * UNIT)).collect();
+    let mut open = std::vec::Vec::new();
+    for _ in 0..150 {
+        let (_, p) = w.pool.price();
+        w.set_price(p + p * (rng.below(601) as i128 - 300) / 10_000); // up to 3% a step
+        w.advance(1 + rng.below(3) as u32);
+        let t = &traders[rng.below(3) as usize];
+        let a_in = rng.below(2) == 0;
+        let (ra, rb) = w.pool.reserves();
+        let amount = 1 + (if a_in { ra } else { rb }) * (1 + rng.below(500) as i128) / 10_000;
+        if let Ok(Ok(id)) = w.pool.try_swap(t, if a_in { &w.a } else { &w.b }, &amount, &0) {
+            let fee = w.pool.trade(&id.trader, &id.n).unwrap().fee_bps;
+            assert!((plasticity_net::BASE_FEE_BPS..=plasticity_net::MAX_FEE_BPS).contains(&fee), "fee {fee}");
+            open.push((id.trader, id.n, w.env.ledger().sequence()));
+        }
+        let now = w.env.ledger().sequence();
+        while let Some(i) = open.iter().position(|(_, _, at)| now >= at + SETTLE) {
+            let (tr, n, _) = open.remove(i);
+            let _ = w.pool.try_settle(&tr, &n);
+        }
+    }
+    let net = w.pool.net();
+    assert!(net.w.iter().all(|v| v.abs() <= plasticity_net::CLAMP) && net.bias.abs() <= plasticity_net::CLAMP);
+}
+
+/// The trader's record counts each settled trade once, and toxic ones as toxic.
+#[test]
+fn the_traders_record_counts_settles() {
+    let w = liquid_world();
+    let t = w.funded(100_000 * UNIT);
+    let a = w.pool.swap(&t, &w.a, &(100 * UNIT), &0); // sells A
+    let b = w.pool.swap(&t, &w.b, &(100 * UNIT), &0); // buys A
+    w.advance(SETTLE);
+    w.set_price(PRICE_ONE * 90 / 100); // A fell: selling it was toxic, buying it benign
+    w.advance(1);
+    assert_eq!(w.pool.settle(&a.trader, &a.n).label, 1);
+    assert_eq!(w.pool.settle(&b.trader, &b.n).label, -1);
+    let s = w.pool.trader(&t);
+    assert_eq!((s.trades, s.toxic), (2, 1));
+    assert_eq!(w.pool.trader_trades(&t), 2);
+    assert_eq!(w.pool.try_settle(&a.trader, &a.n).unwrap_err().unwrap(), Error::AlreadySettled.into());
+    assert_eq!(w.pool.trader(&t).trades, 2, "a refused second settle counts nothing");
+}
+
+/// The network's step counter moves only when a settle actually changed the weights.
+#[test]
+fn steps_count_only_real_learning() {
+    let w = liquid_world();
+    let t = w.funded(100_000 * UNIT);
+    let mut ids = std::vec::Vec::new();
+    for _ in 0..6 {
+        ids.push(w.pool.swap(&t, &w.a, &(50 * UNIT), &0));
+    }
+    w.advance(SETTLE);
+    w.set_price(PRICE_ONE * 80 / 100);
+    w.advance(1);
+    let mut learned = 0;
+    for id in ids {
+        let before = w.pool.net();
+        let s = w.pool.settle(&id.trader, &id.n);
+        let after = w.pool.net();
+        assert_eq!(after.steps, before.steps + s.learned as u32);
+        assert_eq!(after.w != before.w || after.bias != before.bias, s.learned, "weights change exactly when it learned");
+        learned += s.learned as u32;
+    }
+    assert!(learned > 0, "six toxic trades taught it something");
+}

@@ -17,7 +17,7 @@ export const UNIT = 10_000_000n;
 
 const ERRORS: Record<number, string> = {
   1: "Bad amount", 2: "Unknown token", 3: "No liquidity", 4: "Price moved past your slippage limit", 5: "No oracle price",
-  6: "Oracle price is stale", 7: "No such trade", 8: "Already settled", 9: "Too early to settle", 10: "Not enough shares", 11: "Same token",
+  6: "Oracle price is stale", 7: "No such trade", 8: "Already settled", 9: "Too early to settle", 10: "Not enough shares", 11: "Same token", 12: "No oracle price yet for this trade's maturity",
 };
 
 export class ChainError extends Error {
