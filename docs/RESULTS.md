@@ -81,6 +81,29 @@ Oracle age helped on the test days but hurt on validation, and the settings are 
 validation, so the gain isn't one we can rely on; trader timing changed nothing. The network keeps
 its inputs, and real mainnet flow stays an open problem.
 
+**Signals without the five-minute price, and a different fee curve.** We tried inputs the contract
+could read at swap time without Reflector: the pool's own recent flow (same-direction volume in the
+last 60 and 300 seconds), trade counts and time since the last trade
+([`training/mainnet/fee_rules.py`](../training/mainnet/fee_rules.py)). They separate toxic trades
+no better than a coin (area under the curve 0.52 on validation and on test), and adding them to
+the current inputs makes things worse.
+
+The deployed network's own score does rank real trades somewhat better than chance: 0.605 on
+validation and 0.604 on the held-out days. Its fee curve wastes that, because the fee only rises
+once the score passes 0, which almost no real trade reaches. With a surcharge on its top-scored
+trades instead (threshold set on validation), toxic trades pay a larger share than under a flat
+fee rise that collects the same:
+
+| Surcharge, threshold from validation | Test: from toxic / from benign | Flat rise collecting the same, from benign | Benign pays |
+|---|---|---|---|
+| +30 bps, top 20% | $95 / $82 | $96 | 15% less |
+| +70 bps, top 20% | $221 / $191 | $225 | 15% less |
+| +70 bps, top 10% | $131 / $114 | $134 | 15% less |
+
+On validation the same rules save benign traders 22% to 26%. That is a small, real edge on real
+flow, not yet the fix: most of what a surcharge collects still comes from ordinary traders. The
+live pool keeps its fee curve; changing it would take a new pool.
+
 What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
 75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
 

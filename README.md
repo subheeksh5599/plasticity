@@ -99,7 +99,10 @@ for always guessing "toxic", and it charges toxic and ordinary trades about the 
 bps). The main reason is the price it can see: Reflector updates every five minutes, and real
 arbitrage trades against the live exchange price within seconds. We also checked whether
 learning on chain would rescue it: it doesn't, it raises fees for everyone (59 vs 56 bps), so we
-would not deploy pool 8's settings on mainnet as they are. Until it does work, a trader can
+would not deploy pool 8's settings on mainnet as they are. Its ranking does carry a little signal (area under
+the curve 0.60 on validation and on the held-out days): with a surcharge on its top-scored fifth
+of trades, ordinary traders would pay about 15% less than under a flat fee rise collecting the
+same. A small edge, not yet a fix. Until it does work, a trader can
 protect themselves with the [fee-capped swap](#build-on-it-the-network-from-another-contract):
 name the most you will pay, and the trade goes through below it or not at all.
 [The full mainnet study.](docs/RESULTS.md#real-mainnet-flow)
