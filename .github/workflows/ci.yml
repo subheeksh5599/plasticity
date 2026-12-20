@@ -53,6 +53,8 @@ jobs:
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_guard.wasm)
           echo "guard wasm: $size bytes"
           test "$size" -lt 131072
+      - name: The SDK's generated bindings match the contracts
+        run: bash sdk/scripts/generate.sh --check
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
