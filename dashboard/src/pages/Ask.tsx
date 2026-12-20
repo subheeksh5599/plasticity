@@ -62,8 +62,10 @@ export function Ask() {
       try {
         const a = await chainAnswer(upto[index].q, me, recent);
         setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, ...a } } : t)));
-      } catch (e) {
-        setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, error: (e as Error).message } } : t)));
+      } catch {
+        // the chain read failed too: still a plain answer, never a red error
+        const reply = "I'm busy right now and couldn't read the pool either. Ask me again in a minute; the Trades and Network pages show the live numbers meanwhile.";
+        setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, agent: { pending: false, reply } } : t)));
       }
     }
   };
