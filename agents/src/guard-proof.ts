@@ -1,4 +1,4 @@
-// Two guarded swaps on testnet, as evidence a judge can open: the same 10 XLM swap through the
+// Two guarded swaps on testnet, as evidence a judge can open: the same XLM swap through the
 // fee-capped swap contract, once with a cap one bps below the network's fee for it (the
 // transaction fails on chain with FeeAboveCap and nothing moves), and once with the cap at that
 // fee (it goes through at exactly the quoted fee). an earlier project's "safe / risk" transaction pair,
@@ -15,7 +15,10 @@ import { EXPLORER, PASSPHRASE, addr, deployment, i128, read, server, sleep, u32,
 
 const GUARD = process.env.GUARD;
 if (!GUARD) throw new Error("set GUARD to the fee-capped swap contract's id");
-const AMOUNT = 10n * 10_000_000n; // 10 XLM
+// The smallest of these sizes the network prices above the base 30 bps, so the cap means
+// something; 10 XLM if none is.
+const SIZES_XLM = [10n, 50n, 100n, 200n, 400n];
+let AMOUNT = 10n * 10_000_000n;
 const XLM = deployment.tokenA.contract;
 
 type Verdict = { allowed: boolean; fee_bps: number; score: number; amount_out: bigint };
@@ -58,6 +61,11 @@ async function main() {
   console.log(`trustline ${t.status} ${t.hash}`);
 
   const guard = new Contract(GUARD!);
+  for (const x of SIZES_XLM) {
+    const v = await read<Verdict>(GUARD!, "check", addr(me), addr(XLM), i128(x * 10_000_000n), u32(1000));
+    console.log(`  ${x} XLM: ${v.fee_bps} bps (score ${v.score})`);
+    if (Number(v.fee_bps) > 30) { AMOUNT = x * 10_000_000n; break; }
+  }
   const quoted = await read<Verdict>(GUARD!, "check", addr(me), addr(XLM), i128(AMOUNT), u32(1000));
   const fee = Number(quoted.fee_bps);
   console.log(`network's fee for this trade right now: ${fee} bps (score ${quoted.score})`);
@@ -85,6 +93,7 @@ async function main() {
       subInvocations: [],
     }),
   });
+  account = await withRetry(() => server.getAccount(me)); // build() above advanced the local sequence
   const refused = new TransactionBuilder(account, {
     fee: String(Number(sim.minResourceFee) + 100_000), networkPassphrase: PASSPHRASE,
   })
@@ -114,7 +123,7 @@ async function main() {
   console.log(`cap ${fee} bps: ${r2.status} ${r2.hash} ${JSON.stringify(r2.returnValue, (_, v) => typeof v === "bigint" ? v.toString() : v)}`);
 
   const out = {
-    network: "testnet", guard: GUARD, pool: deployment.pool, trader: me, amountInXlm: 10,
+    network: "testnet", guard: GUARD, pool: deployment.pool, trader: me, amountInXlm: Number(AMOUNT / 10_000_000n),
     quotedFeeBps: fee,
     refused: { capBps: below, status: r1.status, reason, tx: r1.hash, ledger: r1.ledger, link: `${EXPLORER}/tx/${r1.hash}` },
     allowed: { capBps: fee, status: r2.status, tx: r2.hash, ledger: r2.ledger, link: `${EXPLORER}/tx/${r2.hash}`, result: r2.returnValue },
