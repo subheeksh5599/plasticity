@@ -1,0 +1,67 @@
+name: deploy-release
+# Deploys the fee-capped swap guard on testnet from a release's attested Wasm, unchanged, so the
+# contract's code hash is the attested file's and stellar.expert can show it source verified
+# (docs/VERIFIED-BUILD.md). It checks the file against the release's SHA256SUMS and its GitHub
+# attestation before deploying, points the guard at the live pool 8, and fetches the deployed code
+# back to compare hashes. Testnet only, a fresh friendbot key, no secrets. Run it by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.2.0"
+        required: true
+        default: v0.2.0
+
+permissions:
+  contents: read
+  attestations: read
+
+env:
+  CLI_VERSION: 30.1.0
+  CLI_SHA256: 3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install stellar-cli ${{ env.CLI_VERSION }}
+        run: |
+          curl -sSL -o stellar.tgz "https://github.com/stellar/stellar-cli/releases/download/v$CLI_VERSION/stellar-cli-$CLI_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$CLI_SHA256  stellar.tgz" | sha256sum -c -
+          sudo tar xzf stellar.tgz -C /usr/local/bin stellar
+          rm stellar.tgz
+      - name: Download the release file and check it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir dist && cd dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p plasticity-guard.wasm -p SHA256SUMS
+          grep ' plasticity-guard.wasm$' SHA256SUMS | sha256sum -c -
+          gh attestation verify plasticity-guard.wasm --repo "$GITHUB_REPOSITORY"
+          echo "WASM_SHA=$(sha256sum plasticity-guard.wasm | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Deploy the guard from the release file, pointed at pool 8
+        run: |
+          stellar keys generate plas-release --network testnet --fund
+          POOL=$(python3 -c 'import json; print(json.load(open("deployments.testnet.json"))["pool"])')
+          GUARD=$(stellar contract deploy --wasm dist/plasticity-guard.wasm --source plas-release --network testnet -- --pool "$POOL")
+          echo "GUARD=$GUARD" >> "$GITHUB_ENV"
+          echo "guard $GUARD from ${{ inputs.tag }}, wasm sha256 $WASM_SHA, pool $POOL"
+          test "$(stellar contract invoke --id "$GUARD" --network testnet --source plas-release --send=no -- pool | tr -d '"')" = "$POOL"
+      - name: The deployed code is the attested file
+        run: |
+          stellar contract fetch --id "$GUARD" --network testnet --out-file fetched.wasm
+          FETCHED=$(sha256sum fetched.wasm | cut -d' ' -f1)
+          echo "deployed code sha256 $FETCHED"
+          test "$FETCHED" = "$WASM_SHA"
+          stellar contract info meta --wasm fetched.wasm | grep -i source_repo
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Guard deployed from ${{ inputs.tag }}"; echo '```json';
+            printf '{"guard":"%s","tag":"%s","wasmSha256":"%s","explorer":"https://stellar.expert/explorer/testnet/contract/%s"}\n' "${GUARD:-}" "${{ inputs.tag }}" "${WASM_SHA:-}" "${GUARD:-}";
+            echo '```'; } >> "$GITHUB_STEP_SUMMARY"
