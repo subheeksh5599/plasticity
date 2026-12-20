@@ -29,7 +29,8 @@ export function Trade() {
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const me = passkey ?? wallet?.publicKey() ?? null;
-  const [showKey, setShowKey] = useState(false);
+  // a throwaway test key saved in this browser opens already connected on a return visit
+  const [showKey, setShowKey] = useState(() => !!useApp.getState().wallet);
 
   const aIn = dir === "sell";
   const units = useMemo(() => {
@@ -158,11 +159,12 @@ export function Trade() {
                   <Button variant="outline" onClick={connectPasskey} disabled={!!busy || !pk.passkeysSupported()}>I have one</Button>
                 </div>
                 {!pk.passkeysSupported() && <p className="text-xs text-muted-foreground">This browser has no passkey support. Use a test key instead.</p>}
-                <button className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setShowKey(!showKey)}>{showKey ? "Hide" : "Or use a throwaway test key"}</button>
+                <button className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => setShowKey(!showKey)}>{showKey ? "Hide" : wallet ? "Use your saved test key" : "Or use a throwaway test key"}</button>
                 {showKey && (
                   <div className="flex flex-col gap-2 rounded-xl border p-3">
                     {wallet && (
                       <div className="flex flex-col gap-1 text-sm">
+                        <span className="flex items-center gap-2"><StatusBadge tone="success">Test key</StatusBadge><span className="text-xs text-muted-foreground">saved in this browser, used again on your next visit</span></span>
                         <a className="num inline-flex items-center gap-1 hover:underline" href={accountUrl(wallet.publicKey())} target="_blank" rel="noreferrer">{short(wallet.publicKey(), 6)} <ExternalLinkIcon className="size-3.5" /></a>
                         <span className="num text-muted-foreground">{bal?.exists ? `${fmt(bal.xlm)} XLM · ${bal.pusd === null ? "no PUSD trustline" : `${fmt(bal.pusd)} PUSD`}` : "not funded yet"}</span>
                       </div>
