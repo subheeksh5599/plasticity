@@ -34,8 +34,13 @@ export function FirstTrade() {
       if (!id) { id = await pk.create(); setPasskey(id); }
       mark(0, "done", `${id.slice(0, 4)}…${id.slice(-4)}`);
       i = 1; mark(1, "busy");
-      try { await pk.faucet(id); mark(1, "done", "200 XLM and 2,000 PUSD"); }
-      catch (e) { if (/once|already/i.test((e as Error).message)) mark(1, "done", "already funded"); else throw e; }
+      await refreshWallet();
+      const have = useApp.getState().pkBal;
+      if (have && have.xlm >= 12n * UNIT) mark(1, "done", "already funded");
+      else {
+        try { await pk.faucet(id); mark(1, "done", "200 XLM and 2,000 PUSD"); }
+        catch (e) { if (/once|already|too many/i.test((e as Error).message)) mark(1, "done", "already funded"); else throw e; }
+      }
       await refreshWallet();
       i = 2; mark(2, "busy");
       const amount = 10n * UNIT;
@@ -43,6 +48,8 @@ export function FirstTrade() {
       mark(2, "done", `${q.fee_bps} bps (score ${q.score})`);
       i = 3; mark(3, "busy");
       const sent = await pk.poolCall<TradeRef>("swap", [addr(id), addr(deployment.tokenA.contract), i128(amount), i128((q.amount_out * 97n) / 100n)]);
+      mark(3, "done", `trade #${sent.result.id} landed; reading the fee charged…`);
+      setDone({ id: Number(sent.result.id), fee: q.fee_bps, hash: sent.hash });
       const landed = await read<{ fee_bps: number } | null>("trade", addr(id), u32(Number(sent.result.n))).catch(() => null);
       const fee = landed ? Number(landed.fee_bps) : q.fee_bps;
       // the fee is fixed when the swap lands, against the pool as it is then; other traders move it
