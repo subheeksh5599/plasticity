@@ -33,13 +33,13 @@ echo "      functions: $fns"
 echo " $fns " | grep -Eqi ' (admin|set_[a-z_]*|upgrade|owner|pause|set_weights) ' && fail "an admin-like function is exported" || ok "no admin, owner, upgrade, pause or setter function"
 
 echo "4. the learning layer as it stands, and how many steps it has taken"
-call "$POOL" -- net | python3 -c 'import json,sys; n=json.load(sys.stdin); print(f"ok    steps {n[\"steps\"]}, bias {n[\"bias\"]}, weights {min(n[\"w\"])}..{max(n[\"w\"])}")'
+call "$POOL" -- net | python3 -c "import json,sys; n=json.load(sys.stdin); print('ok    steps', n['steps'], ' bias', n['bias'], ' weights', min(n['w']), 'to', max(n['w']))"
 
 echo "5. the fee-capped swap asks this pool"
 got=$(call "$GUARD" -- pool | tr -d '"')
 [ "$got" = "$POOL" ] && ok "guard.pool() = $POOL" || fail "guard points at $got"
 call "$GUARD" -- check --trader "$(stellar keys address reader)" --token_in "$XLM" --amount_in 100000000 --max_fee_bps 30 \
-  | python3 -c 'import json,sys; v=json.load(sys.stdin); print(f"ok    a 10 XLM swap now: fee {v[\"fee_bps\"]} bps, score {v[\"score\"]}, passes a 30 bps cap: {v[\"allowed\"]}")'
+  | python3 -c "import json,sys; v=json.load(sys.stdin); print('ok    a 10 XLM swap now: fee', v['fee_bps'], 'bps, score', v['score'], ', passes a 30 bps cap:', v['allowed'])"
 
 echo "6. every swap and settle on chain replays to the same fees, labels and weights"
 ( cd agents && { [ -d node_modules ] || npm ci --silent; } && npm run --silent audit | tail -n 4 )
