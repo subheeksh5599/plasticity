@@ -117,8 +117,14 @@ see.
   step and the AI trader's checked decisions.
 - **Relay (Node).** Fee sponsor for passkey wallets; simulates in enforcing mode before paying,
   so a bad passkey signature costs nothing.
-- **Tests.** 25: 6 network, 14 pool, 4 agents, 1 console. CI runs all of them, type-checks,
-  builds the console and fails if the Wasm reaches the size limit.
+- **Built on, not just built.** `contracts/guard` is a second contract that asks the pool's
+  network about a trade in the same transaction and swaps or reverts: a fee cap for the trader,
+  and the pattern any router, vault or lending market can use to read the network
+  ([docs/INTEGRATE.md](docs/INTEGRATE.md)). Tested against the real pool.
+- **Tests.** 65: 6 network, 17 pool (including seeded random walks of swaps, deposits,
+  withdrawals and settles that check the books after every step), 5 guard, 4 chatbot network,
+  6 chatbot contract, 10 agents, 6 console, 11 relay. CI runs all of them, type-checks, builds
+  the console, and meters the chat contract as Wasm against the instruction limit.
 
 ## Why Stellar, and which Stellar tools
 

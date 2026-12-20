@@ -4,7 +4,7 @@
 
 ### A trading pool on Stellar that charges more to the traders who take money from it. A neural network inside the contract sets each fee, and learns from every trade.
 
-[![Tests](https://img.shields.io/badge/tests-57%20passing-16a34a)](#tests)
+[![Tests](https://img.shields.io/badge/tests-65%20passing-16a34a)](#tests)
 [![Live](https://img.shields.io/badge/live-Stellar%20testnet-7c3aed)](#live-status)
 [![Soroban](https://img.shields.io/badge/soroban--sdk-30-0f172a)](contracts/pool/src/lib.rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
@@ -81,6 +81,7 @@ Two ecosystem tools, Reflector and Smart Wallets, are both on the money path: Re
 - [How it works](#how-it-works)
 - [The network](#the-network)
 - [Talk to Xork: a transformer in a contract, and an agent](#talk-to-xork-a-transformer-in-a-contract-and-an-agent)
+- [Build on it: the network from another contract](#build-on-it-the-network-from-another-contract)
 - [Architecture](#architecture)
 - [Where the guarantee is enforced](#where-the-guarantee-is-enforced)
 - [Who controls what](#who-controls-what)
@@ -218,6 +219,17 @@ answer. It signs nothing, declines anything off-topic, and a small icon under ea
 
 The design and the checks are in [docs/CHAT.md](docs/CHAT.md).
 
+## Build on it: the network from another contract
+
+The network is a public contract function, so any Soroban contract can ask it about a trade in the
+same transaction. [`contracts/guard`](contracts/guard/src/lib.rs) is the working example, the
+Soroban version of an earlier project's "allow or revert" guard: `swap(..., max_fee_bps)` asks the pool's
+network for this trade's fee and swaps only if it is under the trader's cap. Quote and swap run
+against the same state, so the fee checked is the fee charged; above the cap, nothing moves. It
+holds no tokens and has no admin, and its tests run it against the real pool, including a trader
+whose toxic record has raised their fee. A DEX router, a vault or a lending market can read the
+network's verdict the same way: [docs/INTEGRATE.md](docs/INTEGRATE.md).
+
 ## Architecture
 
 ```mermaid
@@ -295,6 +307,10 @@ Contracts.
 | Swap someone else's tokens | `swap_needs_the_traders_signature` |
 | Swap an unknown token, zero, or past slippage; withdraw shares you don't own | `bad_inputs_are_refused` |
 | Feed the network fake inputs | no input argument exists: `swap` takes only the trade |
+| Drain the pool through rounding, or let its books drift from its token balances, over many mixed swaps, deposits, withdrawals and settles | `random_use_never_breaks_the_books` (4 seeds, 250 steps each, books checked after every step) |
+| Make money from a round trip A → B → A | `a_round_trip_never_makes_money` |
+| Deposit and withdraw at once for more than you put in | `deposit_then_withdraw_never_returns_more` |
+| Pay a higher fee than you agreed to because the pool moved after your quote | `plasticity-guard`: `a_fee_over_the_cap_reverts_and_nothing_moves` |
 
 ## Cost
 
@@ -335,6 +351,7 @@ contracts/net/         the network: two trained hidden layers, learning output, 
 contracts/pool/        the Soroban pool: swap, settle, run_model, liquidity, events, 14 tests
 contracts/chat-model/  the chatbot's integer transformer, no_std, weights.bin compiled in
 contracts/chat/        the chatbot contract: next_token, reply, live (reads the pool), model
+contracts/guard/       fee-capped swap: another contract that asks the network, then swaps or reverts
 training/chat/         the chatbot's questions and answers, spec (model.py), training, export, check
 training/              train.py; testnet trades exported from events; mainnet/ fetches and
                        featurizes Stellar's XLM/USDC pool exactly as the contract would
@@ -347,6 +364,7 @@ relay/                 fee-sponsor relay for passkey wallets: pool calls and wal
 site/                  the hosted site: landing at /, console build at /dashboard/
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
 scripts/deploy-chat.sh      plan-then-deploy for the chatbot contract
+scripts/deploy-guard.sh     plan-then-deploy for the fee-capped swap guard
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 SUBMISSION.md          hackathon submission text
@@ -357,13 +375,14 @@ SUBMISSION.md          hackathon submission text
 | Suite | Command | Tests |
 |---|---|---|
 | Network crate | `cargo test -p plasticity-net` | 6 |
-| Pool contract | `cargo test -p plasticity-pool` | 14 |
+| Pool contract (incl. random-use invariants: books, shares, value per share, no free round trips) | `cargo test -p plasticity-pool` | 17 |
+| Fee-capped swap guard, against the real pool | `cargo test -p plasticity-guard` | 5 |
 | Chatbot network crate (vs the spec) | `cargo test -p plasticity-chat-model` | 4 |
 | Chatbot contract (incl. the Wasm cost check in CI) | `cargo test -p plasticity-chat` | 6 |
 | Agents (the audit's network vs the spec, the AI trader's hash-chained ledger) | `cd agents && npm test` | 10 |
 | Console (its network and chatbot copy vs the spec, chat routing) | `cd dashboard && npm test` | 6 |
 | Relay (rate limits, daily caps, pause switch, origin check, transaction lock) | `cd relay && npm test` | 11 |
-| **Total** | | **57** |
+| **Total** | | **65** |
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs every suite, type-checks
 the agents and the console, builds the console, and fails if the Wasm reaches the size limit.
@@ -397,6 +416,7 @@ Environment files: [`agents/.env.example`](agents/.env.example) (agents, keeper,
 | [docs/RESULTS.md](docs/RESULTS.md) | Pool 7 in detail, the 14-day mainnet study, what each testnet pool taught the next |
 | [docs/DESIGN.md](docs/DESIGN.md) | The loop, inputs, network, storage, refusals, limits of the design |
 | [docs/CHAT.md](docs/CHAT.md) | Talk to Xork, the on-chain chatbot: the integer transformer, tool tokens, checks, cost |
+| [docs/INTEGRATE.md](docs/INTEGRATE.md) | Use the network from your own contract: what to call, the fee-capped swap guard |
 | [docs/BUILD.md](docs/BUILD.md) | Requirements, deploy, run the market, check it |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Every figure with its source, all eight deployments, costs |
 | [SUBMISSION.md](SUBMISSION.md) | Copy-ready hackathon submission text and a five-minute judge's path |
