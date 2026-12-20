@@ -45,8 +45,8 @@ before it does. On Stellar's biggest XLM/USDC pool those trades took $1,997 from
 providers in two weeks of December 2026 (24 bps of $833,038 traded, measured against the price
 five minutes later). A flat fee charges them the same as everyone else.
 
-On our live testnet pool (pool 8, 1,833 trades), trades that turned out toxic paid 79 bps on
-average against 33 bps for benign ones, and the higher fees charged back 58% of what toxic trades
+On our live testnet pool (pool 8, 5,794 trades by 20 Dec), trades that turned out toxic paid 78 bps
+on average against 33 bps for benign ones, and the higher fees charged back 60% of what toxic trades
 took from the pool, while ordinary traders mostly kept paying the base 30 bps. On real mainnet
 trades the network does not beat a guess yet, and the README says so.
 

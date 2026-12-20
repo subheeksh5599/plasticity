@@ -1,4 +1,4 @@
-replayed 1831 swaps and 1810 settles (255 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
-both hidden layers recomputed from the input bits on 1831 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
-final output bias 0, weights -43..13; contract net(): bias 0, 255 steps
+replayed 5792 swaps and 5764 settles (748 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+both hidden layers recomputed from the input bits on 5792 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
+final output bias -3, weights -50..10; contract net(): bias -3, 748 steps
 every layer, score, fee, learning step and the final weights match the independent replay

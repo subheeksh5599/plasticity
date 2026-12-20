@@ -4,5 +4,5 @@ ok    swap zero: BadAmount
 ok    ask more out than the pool gives: Slippage
 ok    withdraw shares you do not own: NotEnoughShares
 ok    settle #0 a second time: AlreadySettled
-ok    settle #1829 before its delay: TooEarly
+ok    settle #5790 before its delay: TooEarly
 7/7 refusals confirmed against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF

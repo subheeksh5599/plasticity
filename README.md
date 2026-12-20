@@ -44,15 +44,15 @@ Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Ste
 ## What it did on the live pool
 
 Pool 8 has run since 19 Dec on testnet, with three ordinary traders, an arbitrage bot, an AI
-trader and visitors ([report](evidence/pool-8-live/report.txt), [audit](evidence/pool-8-live/audit.txt)):
+trader and visitors. Figures from the live-checks run on 20 Dec ([report](evidence/pool-8-live/report.txt), [audit](evidence/pool-8-live/audit.txt)):
 
 | | |
 |---|---|
-| Trades | 1,833, of which 1,812 settled by the contract |
-| Average fee on trades that turned out toxic / benign | **79 bps / 33 bps** (0.79% / 0.33%) |
-| What toxic trades took from the pool | 36.96 PUSD |
-| How much of that the higher fees charged back | **58%** (21.56 PUSD above the flat 0.30%) |
-| Ordinary traders' fee | 36 bps on average: they mostly still pay the base 30 |
+| Trades | 5,794, of which 5,765 settled by the contract |
+| Average fee on trades that turned out toxic / benign | **78 bps / 33 bps** (0.78% / 0.33%) |
+| What toxic trades took from the pool | 108.71 PUSD |
+| How much of that the higher fees charged back | **60%** (65.47 PUSD above the flat 0.30%) |
+| Ordinary traders' fee | 37 bps on average: they mostly still pay the base 30 |
 
 On real mainnet trades the network **does not beat a guess yet** (58.2% against 57.9% on four
 held-out days): on testnet our arbitrage bot is easy to spot, real flow is not.
