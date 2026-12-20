@@ -51,7 +51,7 @@ learn = one step on the output layer from that label             no admin, no se
 | Fee-sponsor relay | Live; sponsors only wallet creation and calls into the pool | [`relay/src/server.ts`](relay/src/server.ts), [`/health`](https://plasticity-relay.187.127.137.136.sslip.io/health) |
 | Price feed | Reflector testnet, XLM/USD, 5-minute updates | [`CCYOZJCO…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Trading agents and keeper | Running against pool 8 on a server, under pm2 | [`agents/src/run.ts`](agents/src/run.ts), [`scripts/agents-to-vps.sh`](scripts/agents-to-vps.sh) |
-| AI trader | A language model (gpt-oss-120b) trading against the network every 5 minutes. Each decision is committed on chain (memo = SHA-256 of what it saw and said) before it acts; the console re-hashes and checks it | [`agents/src/ai.ts`](agents/src/ai.ts), [feed](https://plasticity-ai.187.127.137.136.sslip.io/status), first trade [#125](https://stellar.expert/explorer/testnet/tx/2222b9d11c600bbfe1bb5685c7e38c382ff742043efc28b8fb3581c81c9413f6) |
+| AI trader | A language model (gpt-oss-120b) trading against the network about every 30 minutes. Each decision is committed on chain (memo = SHA-256 of what it saw and said) before it acts; the console re-hashes and checks it | [`agents/src/ai.ts`](agents/src/ai.ts), [feed](https://plasticity-ai.187.127.137.136.sslip.io/status), first trade [#125](https://stellar.expert/explorer/testnet/tx/2222b9d11c600bbfe1bb5685c7e38c382ff742043efc28b8fb3581c81c9413f6) |
 | Mainnet study | 47,689 trades from Stellar's XLM/USDC pool, Dec 5–19 2026, read-only; nothing deployed or spent on mainnet | [`training/mainnet/`](training/mainnet/) |
 | Training | Settings picked on validation, two held-out tests scored once | [`training/train.py`](training/train.py), [`experiments/weights.json`](experiments/weights.json) |
 | Earlier live runs | Pools 1–7, 1,180 swaps, each run archived with its trades and agent log | [`evidence/`](evidence/) |
@@ -704,7 +704,7 @@ error; `npm run verify-deployment` hashes each deployed Wasm against the record 
 | Passkey wallets with fees sponsored | Live | [`dashboard/src/lib/passkey.ts`](dashboard/src/lib/passkey.ts), [`relay/`](relay/src/server.ts) |
 | Fee-capped swap and router | Live on testnet, refused and allowed transactions recorded | [`evidence/guard/`](evidence/guard/guard-proof.json), [`evidence/pool9/`](evidence/pool9/router-proof.json) |
 | Provide liquidity from a passkey wallet | Live | [`dashboard/src/pages/Earn.tsx`](dashboard/src/pages/Earn.tsx) |
-| AI trader with decisions committed on chain | Live, every 5 minutes | [`agents/src/ai.ts`](agents/src/ai.ts), [feed](https://plasticity-ai.187.127.137.136.sslip.io/status) |
+| AI trader with decisions committed on chain | Live, about every 30 minutes | [`agents/src/ai.ts`](agents/src/ai.ts), [feed](https://plasticity-ai.187.127.137.136.sslip.io/status) |
 | Talk to Xork | Live: trained questions from the chat contract, the rest from an agent with read-only chain tools | [`contracts/chat`](contracts/chat/src/lib.rs), [`agents/src/xork.ts`](agents/src/xork.ts) |
 | Attested release builds (SEP-55) | v0.2.0 released; guard deployed from its attested file | [docs/VERIFIED-BUILD.md](docs/VERIFIED-BUILD.md) |
 | Traders on the pool | Mostly our own agents; outside wallets so far are few | Overview's "Outside traders" tile |

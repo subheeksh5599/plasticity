@@ -157,7 +157,7 @@ export function Agent() {
     const load = async () => {
       try {
         const [f, s] = await Promise.all([
-          fetch(`${AI_FEED}/decisions?limit=120`).then((r) => r.json() as Promise<Feed>),
+          fetch(`${AI_FEED}/decisions?limit=40`).then((r) => r.json() as Promise<Feed>),
           fetch(`${AI_FEED}/status`).then((r) => r.json() as Promise<Status>),
         ]);
         if (live) { setFeed(f); setStatus(s); setErr(null); }
@@ -175,7 +175,7 @@ export function Agent() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="AI trader"
-        description="A language model trading against the pool's on-chain network. Every two to three minutes it reads the market, asks the pool to quote six trades, and decides to take one or wait. It cannot see the network's weights, only its quotes, and the network learns from its trades like anyone else's. Each decision is committed on chain before the agent acts."
+        description="A language model trading against the pool's on-chain network. About every half hour it reads the market, asks the pool to quote six trades, and decides to take one or wait. It cannot see the network's weights, only its quotes, and the network learns from its trades like anyone else's. Each decision is committed on chain before the agent acts."
       />
       {err && <p className="text-sm text-destructive">{err}</p>}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">

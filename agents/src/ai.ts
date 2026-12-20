@@ -1,6 +1,6 @@
 // The AI trader: a language model that trades against the pool's on-chain network.
 //
-// Every few minutes it reads the market from the chain, asks the pool to quote six candidate
+// About every half hour it reads the market from the chain, asks the pool to quote six candidate
 // trades (the on-chain network prices each one), and gives all of that to a language model,
 // which decides whether to trade one of them or wait, and why. Every decision, trade or wait, is
 // committed on chain before anything else happens: a small transaction from the agent's account
