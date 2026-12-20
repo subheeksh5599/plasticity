@@ -152,29 +152,40 @@ call $CHAT -- model     # the chatbot's weights hash and the pool it reads
 ```
 
 The commands below read the live pool in [`deployments.testnet.json`](deployments.testnet.json) and need no keys.
-This output was recorded against live pool 8 on 19 Dec 2026 ([`evidence/pool-8-live/`](evidence/pool-8-live/)):
+This output is from the first live-checks run, against pool 8 at ledger 6342500 on 20 Dec 2026:
 
 ```
-$ cd agents && npm ci && npm run verify
+$ cd agents && npm ci && npm run verify-deployment
+ok    deployed Wasm sha256 = deployments.testnet.json wasmSha256
+ok    model() frozen layers sha256 = experiments/weights.json
+ok    chat deployed Wasm sha256 = record chat.wasmSha256
+ok    chat model() weights sha256 = contracts/chat-model/src/meta.rs
+...
+PASS: 14/14 checks against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF at ledger 6342500
+```
+
+```
+$ npm run verify
 ok    settle a trade that does not exist: NoSuchTrade
 ok    swap a token the pool does not hold: UnknownToken
 ok    swap zero: BadAmount
 ok    ask more out than the pool gives: Slippage
 ok    withdraw shares you do not own: NotEnoughShares
 ok    settle #0 a second time: AlreadySettled
-ok    settle #1829 before its delay: TooEarly
-7/7 refusals confirmed against CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+ok    settle #5790 before its delay: TooEarly
 ```
 
 ```
 $ npm run audit
-replayed 1831 swaps and 1810 settles (255 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
-both hidden layers recomputed from the input bits on 1831 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
-final output bias 0, weights -43..13; contract net(): bias 0, 255 steps
+replayed 5792 swaps and 5764 settles (748 learning steps) from CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF
+both hidden layers recomputed from the input bits on 5792 swaps; compiled layers sha256 4dc19fe319466154… matches the contract's model()
+final output bias -3, weights -50..10; contract net(): bias -3, 748 steps
 every layer, score, fee, learning step and the final weights match the independent replay
 ```
 
-`verify` simulates each refused call against the deployed contract and passes only on the
+`verify-deployment` fetches each contract's Wasm by its id and hashes it against the record,
+then checks what the pool and the chat contract report about themselves (tokens, oracle, weights
+hashes, the pool the chat contract reads). `verify` simulates each refused call against the deployed contract and passes only on the
 exact error. `audit` pages every `swap` and `settle` event, recomputes both hidden layers from
 the input bits each swap emitted, checks the contract's `model()` hash against the weights file, replays scores, fees and learning steps with a separate
 TypeScript copy of the network ([`agents/src/net.ts`](agents/src/net.ts), tested bit for bit
