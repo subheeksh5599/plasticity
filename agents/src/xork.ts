@@ -113,7 +113,7 @@ export function toolsFor(question: string): { name: string; args: Record<string,
     picks.push({ name: "quote", args: { side: /\bbuy/.test(q) ? "buy_xlm" : "sell_xlm", size_xlm: size ? Number(size[1]) : 10 } });
   }
   if (/price|oracle|reflector|gap|reserve|liquidity/.test(q)) picks.push({ name: "market", args: {} });
-  if (/recent|latest|last|trades?\b|toxic|benign/.test(q) && !/ai trader|agent/.test(q)) picks.push({ name: "recent_trades", args: { limit: 5 } });
+  if (/recent|latest|\btrades\b|toxic|benign/.test(q) && !/ai trader|agent/.test(q)) picks.push({ name: "recent_trades", args: { limit: 5 } });
   if (/learn|network|step|weight|bias|model|layer/.test(q)) picks.push({ name: "network", args: {} });
   if (/ai trader|agent|llm|language model/.test(q)) picks.push({ name: "ai_trader", args: {} });
   return picks.length ? picks : [{ name: "market", args: {} }, { name: "network", args: {} }];
