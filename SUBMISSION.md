@@ -72,8 +72,10 @@ trades 179.5% of what they took from the pool, while ordinary trades paid 9.5 bp
 46% less than a flat fee rise collecting the same; pool 9's curve recovers 62% and pool 8's 36% on
 the same days. It clears 100% on each held-out day (160% to 205%). The caveats: it is a replay
 (Reflector's five-minute price, labels from the price five minutes later, traders who could not
-react to the higher fee); on the first 8 days, which picked no setting, it recovers 58%; and pool
-10 has no live flow yet (it is deployable on testnet by `pool10-run.yml`). The network alone does
+react to the higher fee); on the first 8 days, which picked no setting, it recovers 58%; and in two
+45-minute live runs on testnet with our agents, pool 10 surcharged 19 trades, 18 of them toxic, but
+our agents trade both sides about equally, so it charged back only 1.3% and 7.4% of the toxic loss
+([evidence](evidence/pool10/README.md)). The network alone does
 not beat a guess on mainnet (58.2% against 57.9%), and learning on chain there raises everyone's
 fee rather than separating them.
 
@@ -206,7 +208,7 @@ The two-minute and ten-minute paths, each step with what you should see, are in
 - Testnet only. Nothing is deployed or spent on mainnet; the mainnet study is read-only.
 - The testnet flow comes from agents we wrote plus visitors, not from a real market.
 - The network alone has no edge on real mainnet flow yet; the contract can only see a five-minute oracle price.
-- Pool 10's result is a replay of real trades, not a live result, and pool 10 has no live flow yet.
+- Pool 10's 179.5% is a replay of real trades. Its two live testnet runs charged back 1.3% and 7.4% of the toxic loss, because our agents' flow is not one-sided like mainnet's.
 - Not audited by a third party ([SECURITY.md](SECURITY.md)).
 - Frozen hidden layers mean retraining needs a new pool; there is no upgrade path by design.
 - The AI trader's reasoning is committed on chain, but the model call runs off-chain.

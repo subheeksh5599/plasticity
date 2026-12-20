@@ -1,0 +1,16 @@
+pool10-run.yml run 50606710014 at commit f55e2da
+https://github.com/subheeksh5599/plasticity/actions/runs/50606710014
+
+pool CD7HADRIIW6KC2DWBDGBIK5RRPCE7KKP22IZMWHOAIC4NCV4RHMCJQXG  (https://stellar.expert/explorer/testnet/contract/CD7HADRIIW6KC2DWBDGBIK5RRPCE7KKP22IZMWHOAIC4NCV4RHMCJQXG)
+trades 243, settled 243, toxic 115, learning steps 30, bias now 1
+last swap: 2810367 instructions declared, fee 396326 stroops; last settle: 2306370 instructions, fee 10161 stroops
+┌─────────┬─────────┬────────┬─────────┬───────┬───────────┬─────────────────┬──────────────────┬────────────┬───────────────┐
+│ (index) │ role    │ trades │ settled │ toxic │ avgFeeBps │ avgFeeFirstHalf │ avgFeeSecondHalf │ poolPnl    │ feesAboveBase │
+├─────────┼─────────┼────────┼─────────┼───────┼───────────┼─────────────────┼──────────────────┼────────────┼───────────────┤
+│ 0       │ 'arb'   │ 93     │ 93      │ 89    │ 37.1      │ 37.2            │ 37               │ -6.1434217 │ 0.4290738     │
+│ 1       │ 'noise' │ 150    │ 150     │ 26    │ 31.8      │ 31.5            │ 32.2             │ 10.4259927 │ 0.121286      │
+└─────────┴─────────┴────────┴─────────┴───────┴───────────┴─────────────────┴──────────────────┴────────────┴───────────────┘
+average fee on trades that settled toxic: 37.7 bps (later half 37.6); benign: 30.4 bps (later half 30.9)
+arbitrage trades skipped because the quoted fee left no profit (agent log): 35
+fees above the 30 bps base: 0.5220 PUSD on toxic trades, 0.0283 on benign
+pool loss on toxic trades: -7.0852 PUSD; recovered by the extra fees: 7.4%

@@ -1,0 +1,58 @@
+{
+  "pool": "CD7HADRIIW6KC2DWBDGBIK5RRPCE7KKP22IZMWHOAIC4NCV4RHMCJQXG",
+  "rule": {
+    "baseBps": 30,
+    "halfLifeLedgers": 8640,
+    "thetaPct": 60,
+    "minScore": 0,
+    "surchargeBps": 55
+  },
+  "sellingXlm": {
+    "trades": 118,
+    "settled": 118,
+    "toxic": 52,
+    "surcharged": 8,
+    "avgFeeBps": 33.728813559322035,
+    "surchargedToxic": 8,
+    "surchargedBenign": 0,
+    "firstSurcharged": {
+      "id": 31,
+      "feeBps": 85,
+      "score": 148,
+      "link": "https://stellar.expert/explorer/testnet/tx/110c3b7c3691e782e10c80c8e98adef0abfd2d54922557971bd44da048ce7be3"
+    }
+  },
+  "buyingXlm": {
+    "trades": 125,
+    "settled": 125,
+    "toxic": 63,
+    "surcharged": 9,
+    "avgFeeBps": 33.96,
+    "surchargedToxic": 8,
+    "surchargedBenign": 1,
+    "firstSurcharged": {
+      "id": 142,
+      "feeBps": 85,
+      "score": 182,
+      "link": "https://stellar.expert/explorer/testnet/tx/d22eea345c01632b17e56a6fd98f85824ba0cd76f4acf83ceff5c395f8c4df0f"
+    }
+  },
+  "poolCountsNow": {
+    "sellingXlm": {
+      "toxic": 50.85348,
+      "all": 115.260057,
+      "rate": 0.4422092341299134,
+      "surchargeOn": false
+    },
+    "buyingXlm": {
+      "toxic": 61.341161,
+      "all": 121.93214,
+      "rate": 0.5030265837417154,
+      "surchargeOn": false
+    }
+  },
+  "run": "https://github.com/subheeksh5599/plasticity/actions/runs/50606710014",
+  "commit": "f55e2da",
+  "deployedLedger": 6346962,
+  "wasmSha256": "43af125be995648aa8a526aa74ea1acfcf97bd28e53e1ec0294bd1be64f225a3"
+}

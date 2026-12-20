@@ -120,9 +120,11 @@ replays the test days with the contract's integer side counts and must get the s
 
 What the replay can't show: the label comes from Reflector's five-minute price and the price five
 minutes later, as the contract would compute it; traders in the replay could not react to the
-higher fee, and real ones would; and pool 10 has no live flow yet. It is deployable on testnet,
-with agents trading it, by [`pool10-run.yml`](../.github/workflows/pool10-run.yml); no run is
-recorded in this repo yet.
+higher fee, and real ones would; and on testnet the rule meets different flow. Two live 45-minute runs by
+[`pool10-run.yml`](../.github/workflows/pool10-run.yml), with our agents: 18 of 19 surcharged trades
+settled toxic, but our arbitrage agent trades both sides about equally, so it fired on few trades and
+charged back 1.3% and 7.4% of the toxic loss. Run 2 was also the first live check of settlement at
+maturity against Reflector's testnet feed: all 243 trades settled. [Evidence](../evidence/pool10/README.md).
 
 ## Stellar tools used
 
@@ -410,7 +412,7 @@ being extended to 30 days. They only have to live until settlement, about five m
 - **No edge on real flow yet.** On four held-out days of mainnet trades the network is right 58.2% of the time against 57.9% for always guessing the majority, and its fees barely differ between toxic and benign trades.
 - **A five-minute oracle.** The contract can only see Reflector's price, which updates every five minutes. Real arbitrage trades against the live price, so the edge input is noisy on mainnet.
 - **No edge on mainnet yet, and learning doesn't fix that.** On four held-out days of real trades, on-chain learning pushes everyone's fee up (59 vs 56 bps for toxic and ordinary trades) instead of separating them, because the inputs carry almost no signal there ([`training/mainnet/replay_learning.py`](../training/mainnet/replay_learning.py)). Pool 8's results are testnet results.
-- **Pool 10's result is a replay, not a live result.** Its side fee charged toxic trades 179.5% of what they took on the four held-out mainnet days, but in a replay traders can't react to the higher fee, the label comes from a five-minute price, and on the first 8 days it charged 58%. It has no live flow yet ([Pool 10](#pool-10-a-fee-from-each-sides-toxic-record-on-a-replay-of-mainnet-trades)).
+- **Pool 10's result is a replay, not a live result.** Its side fee charged toxic trades 179.5% of what they took on the four held-out mainnet days, but in a replay traders can't react to the higher fee, the label comes from a five-minute price, and on the first 8 days it charged 58%. Its two live testnet runs charged back 1.3% and 7.4%, on flow that isn't one-sided ([evidence](../evidence/pool10/README.md), [Pool 10](#pool-10-a-fee-from-each-sides-toxic-record-on-a-replay-of-mainnet-trades)).
 - **Frozen layers mean a redeploy to retrain.** There is no upgrade path by design, so better hidden layers need a new pool and liquidity moved to it.
 - **The label is one price check.** On a single trade, luck and information look the same. The network learns patterns that tend to precede losses.
 - **Short runs.** The longest archived run is 45 minutes. The network was still learning when it ended; step 1 is slow by design, so one settle can't swing the fee.

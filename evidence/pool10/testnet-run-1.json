@@ -1,0 +1,53 @@
+{
+  "pool": "CAPP7GF2HPC4XLJ3K74OQEDGTPOZYEOZTNENHOH2TCVCJBQM2OGOFXFN",
+  "rule": {
+    "baseBps": 30,
+    "halfLifeLedgers": 8640,
+    "thetaPct": 60,
+    "minScore": 0,
+    "surchargeBps": 55
+  },
+  "sellingXlm": {
+    "trades": 130,
+    "settled": 130,
+    "toxic": 66,
+    "surcharged": 2,
+    "avgFeeBps": 30.846153846153847,
+    "surchargedToxic": 2,
+    "surchargedBenign": 0,
+    "firstSurcharged": {
+      "id": 45,
+      "feeBps": 85,
+      "score": 126,
+      "link": "https://stellar.expert/explorer/testnet/tx/45d38e6a6396d18764d69c9ea543beaa872bfe4ddfbc255017f84cb299fb97e5"
+    }
+  },
+  "buyingXlm": {
+    "trades": 126,
+    "settled": 126,
+    "toxic": 57,
+    "surcharged": 0,
+    "avgFeeBps": 30,
+    "surchargedToxic": 0,
+    "surchargedBenign": 0,
+    "firstSurcharged": null
+  },
+  "poolCountsNow": {
+    "sellingXlm": {
+      "toxic": 64.388216,
+      "all": 126.881023,
+      "rate": 0.5073533285036076,
+      "surchargeOn": false
+    },
+    "buyingXlm": {
+      "toxic": 55.614513,
+      "all": 122.868098,
+      "rate": 0.453394533165709,
+      "surchargeOn": false
+    }
+  },
+  "run": "https://github.com/subheeksh5599/plasticity/actions/runs/50598015803",
+  "commit": "94d2eb1",
+  "deployedLedger": 6345846,
+  "wasmSha256": "a7f3b49c3aed6a62beb786d493c9e4ae501095b62ff2424e11fe7c579ca271b4"
+}

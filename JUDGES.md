@@ -20,8 +20,10 @@ Every number is backed in [CLAIMS.md](CLAIMS.md).
 **Read this with the Pool 10 number.** It is a replay, not a live result: the label comes from
 Reflector's five-minute price and the price five minutes later, the traders in the replay could not
 react to the higher fee, and on the first 8 days (no pool 10 setting was picked there) it charges
-toxic trades 58% of what they took, not 179.5%. Pool 10 is not deployed with live flow yet; it is
-deployable by [`pool10-run.yml`](.github/workflows/pool10-run.yml). The network alone does not beat a
+toxic trades 58% of what they took, not 179.5%. Pool 10 has run live on testnet twice for
+45 minutes with our agents ([evidence](evidence/pool10/README.md)): 18 of its 19 surcharged trades
+settled toxic, but our agents trade both sides about equally, so it rarely fires there and charged
+back 1.3% and 7.4% of the toxic loss. The network alone does not beat a
 guess on mainnet (58.2% vs 57.9%). On testnet, where the informed flow is our arbitrage bot, pool 8
 charged toxic trades 78 bps against 33 and won back 60% of what they took
 ([report](evidence/pool-8-live/report.txt)).
