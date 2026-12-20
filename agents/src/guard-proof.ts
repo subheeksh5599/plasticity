@@ -97,8 +97,9 @@ async function main() {
     .setSorobanData(sim.transactionData.build())
     .setTimeout(60).build();
   const r1 = await send(refused, trader);
+  const after = await withRetry(() => server.getAccount(me));
   const why = await withRetry(() => server.simulateTransaction(
-    new TransactionBuilder(await server.getAccount(me), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    new TransactionBuilder(after, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
       .addOperation(guard.call("swap", ...swapArgs(me, below))).setTimeout(60).build()));
   const reason = rpc.Api.isSimulationError(why) ? (why.error.match(/Error\(Contract, #\d+\)/)?.[0] ?? "error") : "would pass now";
   console.log(`cap ${below} bps: ${r1.status} ${r1.hash} (${reason}; #1 is FeeAboveCap)`);
