@@ -394,6 +394,7 @@ site/                  the hosted site: landing at /, console build at /dashboar
 scripts/deploy-testnet.sh   plan-then-deploy for the pool, tokens, oracle and agents
 scripts/deploy-chat.sh      plan-then-deploy for the chatbot contract
 scripts/deploy-guard.sh     plan-then-deploy for the fee-capped swap guard
+scripts/deploy-mainnet.sh   plan-then-deploy a small demo pool on mainnet: real XLM/USDC, Reflector mainnet
 evidence/pool-1..7/    each live run: deployment, trades from events, report, agent log
 docs/                  DESIGN, BUILD, EVIDENCE, PITCH
 SUBMISSION.md          hackathon submission text
