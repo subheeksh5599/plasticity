@@ -10,6 +10,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/live.yml
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/live.yml
+      - scripts/verify-in-6.sh
 
 permissions:
   contents: read
@@ -35,6 +40,13 @@ jobs:
         run: npm run verify 2>&1 | tee ../verify.txt
       - name: Every swap and settle on chain replays to the same fees, labels and weights
         run: npm run audit 2>&1 | tee ../audit.txt
+      - name: Install stellar-cli
+        if: always()
+        run: curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin stellar
+      - name: The README's "Verify in 6 calls", as a judge would run them
+        if: always()
+        working-directory: .
+        run: set -o pipefail; scripts/verify-in-6.sh 2>&1 | tee verify-in-6.txt
       - name: Live results from the chain's events
         if: always()
         run: npm run report 2>&1 | tee ../report.txt
@@ -43,7 +55,7 @@ jobs:
         run: |
           {
             echo "## Live checks against Stellar testnet"
-            for f in verify-deployment verify audit report; do
+            for f in verify-deployment verify audit report verify-in-6; do
               [ -f "../$f.txt" ] || continue
               echo "### $f"
               echo '```'
@@ -60,5 +72,6 @@ jobs:
             verify.txt
             audit.txt
             report.txt
+            verify-in-6.txt
             verification.testnet.json
           if-no-files-found: warn
