@@ -585,3 +585,54 @@ fn surcharge_pool_charges_the_base_or_base_plus_surcharge() {
     assert!(surcharged > 0, "the shark was never surcharged");
     println!("surcharged {surcharged} of 12 informed trades");
 }
+
+// --- pool 10: built with `--features side` ----------------------------------------------
+// cargo test -p plasticity-pool --features side side_
+
+#[cfg(feature = "side")]
+#[test]
+fn side_pool_surcharges_the_side_that_has_been_toxic() {
+    use plasticity_net::{side_fee_bps, side_hits, BASE_FEE_BPS, SIDE_HALF_LIFE, SIDE_ONE, SIDE_SURCHARGE_BPS};
+    let w = world();
+    assert_eq!(w.pool.fee_rule().4, SIDE_SURCHARGE_BPS);
+    let lp = w.funded(1_000_000 * UNIT);
+    w.pool.deposit(&lp, &(100_000 * UNIT), &(100_000 * UNIT));
+    // no history yet: both sides at 50%, under the threshold, so everyone pays the base fee
+    let ((sell, sell_hit), (buy, buy_hit)) = w.pool.sides();
+    assert_eq!((sell.all, buy.all, sell_hit, buy_hit), (0, 0, false, false));
+
+    // ten traders buy A just before the oracle moves up: each settles toxic, on the buy side
+    for _ in 0..10 {
+        let t = w.funded(10_000 * UNIT);
+        let id = w.pool.swap(&t, &w.b, &(500 * UNIT), &0);
+        let (p, _) = w.pool.price();
+        w.set_price(p * 102 / 100);
+        w.advance(SETTLE);
+        assert_eq!(w.pool.settle(&id.trader, &id.n).label, 1);
+        w.set_price(w.pool.price().0);
+    }
+    let ((sell, sell_hit), (buy, buy_hit)) = w.pool.sides();
+    assert_eq!(sell.all, 0);
+    assert!(buy.all > 9 * SIDE_ONE && buy.toxic == buy.all, "{buy:?}");
+    assert!(buy_hit && !sell_hit);
+
+    // a new buyer pays the surcharge if the network does not score them benign; a seller never does
+    let t = w.funded(10_000 * UNIT);
+    let qb = w.pool.quote(&t, &w.b, &(100 * UNIT));
+    assert_eq!(qb.fee_bps, side_fee_bps(qb.score, true));
+    let qs = w.pool.quote(&t, &w.a, &(100 * UNIT));
+    assert_eq!(qs.fee_bps, BASE_FEE_BPS);
+    let id = w.pool.swap(&t, &w.b, &(100 * UNIT), &0);
+    assert_eq!(w.pool.trade(&id.trader, &id.n).unwrap().fee_bps, qb.fee_bps, "swap charges what quote said");
+    std::println!("buyer: score {}, fee {} bps; seller: {} bps", qb.score, qb.fee_bps, qs.fee_bps);
+
+    // the counts halve every half-life: after three, the buy side has faded back under the threshold
+    w.advance(SIDE_HALF_LIFE);
+    let (_, (b1, _)) = w.pool.sides();
+    assert!((b1.all - buy.all / 2).abs() <= 2, "{} vs {}", b1.all, buy.all / 2);
+    w.advance(5 * SIDE_HALF_LIFE);
+    let (_, (b6, hit6)) = w.pool.sides();
+    assert_eq!(hit6, side_hits(b6.toxic, b6.all));
+    assert!(!hit6, "six half-lives later the side is no longer surcharged: {b6:?}");
+    let _ = SIDE_SURCHARGE_BPS;
+}

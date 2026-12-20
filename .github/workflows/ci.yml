@@ -31,11 +31,17 @@ jobs:
           CHAT_WASM=$PWD/target/wasm32v1-none/release/plasticity_chat.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
       - name: Pool 9 (surcharge fee curve) passes its tests
         run: cargo test -p plasticity-pool --features surcharge surcharge_
-      - name: Pool 9 and the router build under the size limit
+      - name: Pool 10 (side-rate fee) passes its tests
+        run: cargo test -p plasticity-pool --features side side_
+      - name: Pools 9 and 10 and the router build under the size limit
         run: |
           stellar contract build --package plasticity-pool --features surcharge
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
           echo "pool 9 wasm: $size bytes"
+          test "$size" -lt 131072
+          stellar contract build --package plasticity-pool --features side
+          size=$(stat -c %s target/wasm32v1-none/release/plasticity_pool.wasm)
+          echo "pool 10 wasm: $size bytes"
           test "$size" -lt 131072
           stellar contract build --package plasticity-router
           size=$(stat -c %s target/wasm32v1-none/release/plasticity_router.wasm)

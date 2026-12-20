@@ -16,10 +16,51 @@
 use plasticity_net::{encode, forward, Inputs, Weights, FROZEN_SHA256, H1, H2, N_IN, X_MASK};
 // Pool 8 is this crate built as is: fee = 30 + score/2. Pool 9 is the same contract built with
 // `--features surcharge`: the same network, charging 30, or 30 + 70 on trades it scores >= 28.
-#[cfg(not(feature = "surcharge"))]
+// Pool 10 is the same contract built with `--features side`: it also keeps, for each side of the
+// market, decayed counts of its settled trades and toxic ones, and adds a surcharge when the
+// trade's side has been toxic lately (`plasticity_net::side_fee_bps`).
+#[cfg(all(feature = "surcharge", feature = "side"))]
+compile_error!("pick one fee rule: `surcharge` (pool 9) or `side` (pool 10)");
+#[cfg(not(any(feature = "surcharge", feature = "side")))]
 use plasticity_net::fee_bps;
 #[cfg(feature = "surcharge")]
 use plasticity_net::surcharge_fee_bps as fee_bps;
+#[cfg(feature = "side")]
+mod side {
+    use plasticity_net::{side_decay, SIDE_ONE};
+    use soroban_sdk::{contracttype, Env};
+
+    /// One side's decayed counts, in `SIDE_ONE` units per trade, as of `ledger`.
+    #[contracttype]
+    #[derive(Clone, Debug, Default, Eq, PartialEq)]
+    pub struct SideCounts {
+        pub toxic: i128,
+        pub all: i128,
+        pub ledger: u32,
+    }
+
+    #[contracttype]
+    enum SideKey {
+        /// true: trades selling token A; false: trades buying it
+        Side(bool),
+    }
+
+    /// A side's counts decayed to the current ledger. Reads only.
+    pub fn now(env: &Env, a_in: bool) -> SideCounts {
+        let c: SideCounts = env.storage().instance().get(&SideKey::Side(a_in)).unwrap_or_default();
+        let l = env.ledger().sequence();
+        let dl = l.saturating_sub(c.ledger);
+        SideCounts { toxic: side_decay(c.toxic, dl), all: side_decay(c.all, dl), ledger: l }
+    }
+
+    /// Add one settled trade to its side.
+    pub fn record(env: &Env, a_in: bool, toxic: bool) {
+        let mut c = now(env, a_in);
+        c.toxic += toxic as i128 * SIDE_ONE;
+        c.all += SIDE_ONE;
+        env.storage().instance().set(&SideKey::Side(a_in), &c);
+    }
+}
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env,
     Symbol, Vec,
@@ -410,7 +451,13 @@ fn evaluate(env: &Env, cfg: &Config, trader: &Address, a_in: bool, amount_in: i1
     let x = encode(&inputs);
     let (h, h2) = forward(x);
     let score = load_net(env).score(h2);
+    #[cfg(not(feature = "side"))]
     let fee = fee_bps(score);
+    #[cfg(feature = "side")]
+    let fee = {
+        let c = side::now(env, a_in);
+        plasticity_net::side_fee_bps(score, plasticity_net::side_hits(c.toxic, c.all))
+    };
     Quote {
         amount_out: amount_out(amount_in, fee, r_in, r_out),
         fee_bps: fee,
@@ -610,6 +657,9 @@ impl Pool {
         let after = to_vec(&env, &w);
         env.storage().instance().set(&Key::Net, &Net { w: after.clone(), bias: w.bias, steps: n.steps + learned as u32 });
 
+        #[cfg(feature = "side")]
+        side::record(&env, t.a_in, label == 1);
+
         let mut stats = trader_stats(&env, &t.trader);
         stats.trades += 1;
         stats.toxic += (label == 1) as u32;
@@ -647,7 +697,11 @@ impl Pool {
         let x = x & X_MASK;
         let (h1, h2) = forward(x);
         let score = load_net(&env).score(h2);
+        // run_model and infer see no trade, so no side: pool 10 reports the fee without the surcharge
+        #[cfg(not(feature = "side"))]
         let fee = fee_bps(score);
+        #[cfg(feature = "side")]
+        let fee = plasticity_net::side_fee_bps(score, false);
         let n: Net = env.storage().instance().get(&Key::Net).unwrap();
         Inferred { caller, x, h1, h2, score, fee_bps: fee }.publish(&env);
         Inference { x, h1, h2, score, fee_bps: fee, steps: n.steps }
@@ -717,6 +771,28 @@ impl Pool {
     /// pays base + surcharge, every other trade pays the base.
     pub fn fee_curve(_env: Env) -> (u32, i32, u32) {
         (plasticity_net::BASE_FEE_BPS, plasticity_net::SURCHARGE_SCORE, plasticity_net::SURCHARGE_BPS)
+    }
+}
+
+/// Pool 10 only: the fee rule and what the pool has learned about each side, readable on chain.
+#[cfg(feature = "side")]
+#[contractimpl]
+impl Pool {
+    /// (base fee bps, half-life in ledgers, toxic-rate threshold %, minimum score, surcharge bps)
+    pub fn fee_rule(_env: Env) -> (u32, u32, u32, i32, u32) {
+        use plasticity_net::*;
+        (BASE_FEE_BPS, SIDE_HALF_LIFE, SIDE_THETA_PCT, SIDE_MIN_SCORE, SIDE_SURCHARGE_BPS)
+    }
+
+    /// Each side's decayed counts now, and whether its toxic rate is at the threshold:
+    /// (selling token A, buying token A).
+    pub fn sides(env: Env) -> ((side::SideCounts, bool), (side::SideCounts, bool)) {
+        let f = |a| {
+            let c = side::now(&env, a);
+            let hit = plasticity_net::side_hits(c.toxic, c.all);
+            (c, hit)
+        };
+        (f(true), f(false))
     }
 }
 

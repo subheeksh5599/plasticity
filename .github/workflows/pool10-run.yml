@@ -1,0 +1,60 @@
+name: pool10-run
+# Pool 10 on testnet: the pool contract built with --features side (the side-rate fee picked on
+# mainnet validation days, training/mainnet/side_fee.py), with its own test dollar, priced by
+# Reflector, and the same agents that trade pool 8 (three noise traders, an arbitrage agent, a
+# keeper) running against it for 45 minutes. Then the side report: per side, trades, toxic
+# settles, surcharged trades, and the pool's own decayed counts. Testnet only, fresh friendbot
+# accounts, no secrets. The recorded run is evidence/pool10/.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pool10-run.yml
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Install stellar-cli
+        run: curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin stellar
+      - name: Deploy pool 10 with a fresh test dollar, seed it, fund the agents
+        run: |
+          POOL_FEATURES=side scripts/deploy-testnet.sh --yes
+          POOL=$(python3 -c 'import json; print(json.load(open("deployments.testnet.json"))["pool"])')
+          echo "pool 10 wasm sha256 $(sha256sum target/wasm32v1-none/release/plasticity_pool.wasm | cut -d' ' -f1)"
+          stellar contract invoke --id "$POOL" --network testnet --source plas-deployer --send=no -- fee_rule
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agents/package-lock.json
+      - run: npm ci
+        working-directory: agents
+      - name: Agents trade pool 10 for 45 minutes
+        working-directory: agents
+        run: timeout 45m bash -c 'while true; do npm run agents; sleep 5; done' || true
+      - name: Keeper settles what matured
+        working-directory: agents
+        run: |
+          sleep 330
+          (timeout 4m npm run agents -- keeper || true) 2>&1 | tail -5
+      - name: Side report from the chain
+        if: always()
+        working-directory: agents
+        run: |
+          npm run side-report
+          npm run report || true
+      - name: Summary
+        if: always()
+        run: |
+          { echo '## Pool 10 on testnet'; echo '```json'; cat deployments.testnet.json; cat side-report.json 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

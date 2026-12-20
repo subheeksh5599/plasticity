@@ -13,6 +13,8 @@ doctest = false
 [features]
 # Pool 9: the same contract with the surcharge fee curve (plasticity_net::surcharge_fee_bps).
 surcharge = []
+# Pool 10: the same contract with the side-rate fee rule (plasticity_net::side_fee_bps).
+side = []
 
 [dependencies]
 soroban-sdk = { workspace = true }

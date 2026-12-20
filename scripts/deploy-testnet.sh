@@ -24,7 +24,7 @@ inv() { stellar contract invoke --network $NET "$@"; }
 echo "plan: issuer, LP and ${#AGENTS[@]} agents funded by friendbot; PUSD asset + its SAC; pool wasm; seed ${SEED_XLM} XLM at Reflector's price"
 [ "${1:-}" = "--yes" ] || { echo "plan only. rerun with --yes to deploy (testnet, free)."; exit 0; }
 
-stellar contract build --package plasticity-pool >/dev/null
+stellar contract build --package plasticity-pool ${POOL_FEATURES:+--features $POOL_FEATURES} >/dev/null   # POOL_FEATURES=side builds pool 10
 WASM=target/wasm32v1-none/release/plasticity_pool.wasm
 
 DEPLOYER=$(key deployer); ISSUER=$(key issuer); LP=$(key lp)

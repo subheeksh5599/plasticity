@@ -29,6 +29,20 @@ pub const MAX_FEE_BPS: u32 = 1000;
 /// because it left ordinary traders the largest saving against a flat fee rise.
 pub const SURCHARGE_SCORE: i32 = 28;
 pub const SURCHARGE_BPS: u32 = 70;
+/// Pool 10's fee rule (`side_fee_bps`), chosen on the mainnet validation days by
+/// `training/mainnet/side_fee.py`: the pool keeps, for each side of the market, a count of its
+/// recently settled trades and of the toxic ones, both halving every `SIDE_HALF_LIFE` ledgers
+/// (12 hours at 5 s). A trade pays `SIDE_SURCHARGE_BPS` on top of the base fee when its side's
+/// recent toxic rate is at least `SIDE_THETA_PCT`% and the network scores it at least
+/// `SIDE_MIN_SCORE`.
+pub const SIDE_HALF_LIFE: u32 = 8640;
+pub const SIDE_THETA_PCT: u32 = 60;
+pub const SIDE_MIN_SCORE: i32 = 0;
+pub const SIDE_SURCHARGE_BPS: u32 = 55;
+/// Fixed point for the side counts: one trade is `SIDE_ONE`.
+pub const SIDE_ONE: i128 = 1_000_000;
+/// 2^(-i/8) for i = 0..8, in `SIDE_ONE` units; `side_decay` interpolates between them.
+pub const SIDE_HALVES: [i128; 9] = [1_000_000, 917_004, 840_896, 771_105, 707_107, 648_420, 594_604, 545_254, 500_000];
 
 /// Thermometer widths, in input order.
 pub const SIZE_BITS: u32 = 14;
@@ -186,6 +200,32 @@ pub fn surcharge_fee_bps(score: i32) -> u32 {
     if score >= SURCHARGE_SCORE { BASE_FEE_BPS + SURCHARGE_BPS } else { BASE_FEE_BPS }
 }
 
+/// `v * 2^(-dl / SIDE_HALF_LIFE)` in integers: whole half-lives by shifting, the rest from
+/// `SIDE_HALVES`, linearly between its steps.
+pub fn side_decay(v: i128, dl: u32) -> i128 {
+    let h = SIDE_HALF_LIFE;
+    let k = dl / h;
+    if k >= 64 {
+        return 0;
+    }
+    let v = v >> k;
+    let r = dl % h;
+    let (i, rem) = ((r * 8 / h) as usize, (r * 8 % h) as i128);
+    let f = SIDE_HALVES[i] - (SIDE_HALVES[i] - SIDE_HALVES[i + 1]) * rem / h as i128;
+    v * f / SIDE_ONE
+}
+
+/// Is a side's recent toxic rate, (toxic + 1) / (all + 2), at least `SIDE_THETA_PCT`%?
+pub fn side_hits(toxic: i128, all: i128) -> bool {
+    100 * (toxic + SIDE_ONE) >= SIDE_THETA_PCT as i128 * (all + 2 * SIDE_ONE)
+}
+
+/// Pool 10's fee: the base fee, plus the surcharge when the trade's side has been toxic lately
+/// and the network does not score the trade benign.
+pub fn side_fee_bps(score: i32, side_hit: bool) -> u32 {
+    if side_hit && score >= SIDE_MIN_SCORE { BASE_FEE_BPS + SIDE_SURCHARGE_BPS } else { BASE_FEE_BPS }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -317,5 +357,72 @@ mod tests {
         assert!(near(sur[0], &t["surcharge"]["from_benign_usd"]) && near(sur[1], &t["surcharge"]["from_toxic_usd"]), "surcharge curve {sur:?}");
         assert_eq!(ev["curve"]["threshold"].as_i64().unwrap() as i32, SURCHARGE_SCORE);
         assert_eq!(ev["curve"]["surcharge_bps"].as_u64().unwrap() as u32, SURCHARGE_BPS);
+    }
+
+    #[test]
+    fn side_decay_halves_on_time() {
+        assert_eq!(side_decay(SIDE_ONE, 0), SIDE_ONE);
+        assert_eq!(side_decay(SIDE_ONE, SIDE_HALF_LIFE), SIDE_ONE / 2);
+        assert_eq!(side_decay(SIDE_ONE, SIDE_HALF_LIFE / 2), 707_107);
+        assert_eq!(side_decay(8 * SIDE_ONE, 3 * SIDE_HALF_LIFE), SIDE_ONE);
+        assert_eq!(side_decay(SIDE_ONE, u32::MAX), 0);
+        for (i, h) in SIDE_HALVES.iter().enumerate() {
+            assert!((*h as f64 / SIDE_ONE as f64 - 2f64.powf(-(i as f64) / 8.0)).abs() < 1e-6);
+        }
+        assert!(side_hits(0, 0) == (100 >= 2 * SIDE_THETA_PCT), "a side with no history is at 50%");
+        assert_eq!(side_fee_bps(SIDE_MIN_SCORE, true), BASE_FEE_BPS + SIDE_SURCHARGE_BPS);
+        assert_eq!(side_fee_bps(SIDE_MIN_SCORE - 1, true), BASE_FEE_BPS);
+        assert_eq!(side_fee_bps(i32::MAX, false), BASE_FEE_BPS);
+    }
+
+    /// Pool 10's rule replayed on the held-out mainnet days in Rust, with the contract's integer
+    /// side counts, must give the totals `training/mainnet/side_fee.py` wrote.
+    #[test]
+    fn side_fee_replays_the_mainnet_study() {
+        use std::{cmp::Reverse, collections::BinaryHeap};
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let read = |p: &str| serde_json::from_slice::<serde_json::Value>(&std::fs::read(std::format!("{root}/{p}")).unwrap()).unwrap();
+        let ev = read("evidence/pool10/mainnet-replay.json");
+        let rule = &ev["rule"];
+        assert_eq!(rule["half_life_ledgers"].as_u64().unwrap() as u32, SIDE_HALF_LIFE);
+        assert_eq!(rule["theta_pct"].as_u64().unwrap() as u32, SIDE_THETA_PCT);
+        assert_eq!(rule["min_score"].as_i64().unwrap() as i32, SIDE_MIN_SCORE);
+        assert_eq!(rule["surcharge_bps"].as_u64().unwrap() as u32, SIDE_SURCHARGE_BPS);
+        let (ledger_s, settle_s) = (rule["ledger_seconds"].as_i64().unwrap(), rule["settle_seconds"].as_i64().unwrap());
+        let mut d: Vec<serde_json::Value> = read("training/mainnet/trades.json").as_array().unwrap().clone();
+        d.sort_by_key(|r| r["t"].as_i64().unwrap());
+        let end = d.last().unwrap()["t"].as_i64().unwrap();
+        let w = Weights::default();
+        // side state: (toxic, all, ledger of last update), index 0 = selling token A
+        let mut st: [(i128, i128, Option<i64>); 2] = [(0, 0, None); 2];
+        let mut pend: BinaryHeap<Reverse<(i64, usize, i128)>> = BinaryHeap::new();
+        let (mut benign, mut toxic) = (0f64, 0f64);
+        for r in &d {
+            let t = r["t"].as_i64().unwrap();
+            while let Some(Reverse((ts, side, tox))) = pend.peek().copied() {
+                if ts > t { break; }
+                pend.pop();
+                let s = &mut st[side];
+                let sl = ts / ledger_s;
+                if let Some(l) = s.2 { s.0 = side_decay(s.0, (sl - l) as u32); s.1 = side_decay(s.1, (sl - l) as u32); }
+                s.2 = Some(sl);
+                s.0 += tox * SIDE_ONE;
+                s.1 += SIDE_ONE;
+            }
+            let side = if r["a_in"].as_bool().unwrap() { 0 } else { 1 };
+            let s = st[side];
+            let (tx, n) = match s.2 { None => (s.0, s.1), Some(l) => { let dl = (t / ledger_s - l) as u32; (side_decay(s.0, dl), side_decay(s.1, dl)) } };
+            let label = r["label"].as_i64().unwrap();
+            if t > end - 4 * 86_400 {
+                let x: u64 = r["x"].as_str().unwrap().parse().unwrap();
+                let fee = side_fee_bps(w.score(forward(x).1), side_hits(tx, n));
+                let extra = (fee - BASE_FEE_BPS) as f64 / 1e4 * r["usd"].as_f64().unwrap();
+                if label > 0 { toxic += extra } else { benign += extra }
+            }
+            pend.push(Reverse((t + settle_s, side, (label > 0) as i128)));
+        }
+        let t = &ev["test"]["side_fee"];
+        let near = |a: f64, b: &serde_json::Value| (a - b.as_f64().unwrap()).abs() < 1e-6;
+        assert!(near(benign, &t["from_benign_usd"]) && near(toxic, &t["from_toxic_usd"]), "benign {benign} toxic {toxic}");
     }
 }
