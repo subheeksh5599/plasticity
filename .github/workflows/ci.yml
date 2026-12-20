@@ -29,6 +29,12 @@ jobs:
           echo "chat wasm: $size bytes"
           test "$size" -lt 131072
           CHAT_WASM=$PWD/target/wasm32v1-none/release/plasticity_chat.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
+      - name: Guard contract builds under the size limit
+        run: |
+          stellar contract build --package plasticity-guard
+          size=$(stat -c %s target/wasm32v1-none/release/plasticity_guard.wasm)
+          echo "guard wasm: $size bytes"
+          test "$size" -lt 131072
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
