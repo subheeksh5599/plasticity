@@ -144,38 +144,86 @@ export type SettleEvent = {
 };
 
 /** New swap and settle events since `cursor` (or since the deploy ledger). */
+type RawEvent = Awaited<ReturnType<typeof server.getEvents>>["events"][number];
+
+function decodeEvents(events: RawEvent[], swaps: SwapEvent[], settles: SettleEvent[]) {
+  for (const e of events) {
+    const t = e.topic.map((v) => scValToNative(v));
+    const v = scValToNative(e.value) as Record<string, unknown>;
+    const base = { id: Number(t[1]), trader: String(t[2]), n: Number(v.n), ledger: e.ledger, tx: e.txHash, at: e.ledgerClosedAt };
+    if (t[0] === "swap") {
+      swaps.push({
+        ...base, a_in: Boolean(v.a_in), amount_in: BigInt(v.amount_in as bigint), amount_out: BigInt(v.amount_out as bigint),
+        fee_bps: Number(v.fee_bps), score: Number(v.score), x: BigInt((v.x as bigint) ?? 0n), hidden: BigInt(v.hidden as bigint), h2: Number(v.h2 ?? 0),
+      });
+    } else if (t[0] === "settle") {
+      settles.push({
+        ...base, pool_pnl: BigInt(v.pool_pnl as bigint), label: Number(v.label), learned: Boolean(v.learned), bias: Number(v.bias),
+        w_after: (v.w_after as number[]).map(Number),
+      });
+    }
+  }
+}
+
+const LIMIT = 1000;
+const FILTERS = () => [{ type: "contract" as const, contractIds: [deployment.pool] }];
+
+/** Every event in [start, end): RPC can't page a ledger range by cursor, so a range that fills a
+ *  page is split in two and both halves are read, until each half fits in one page. */
+async function rangeEvents(start: number, end: number): Promise<RawEvent[]> {
+  const res = await withRetry(() => server.getEvents({ startLedger: start, endLedger: end, filters: FILTERS(), limit: LIMIT }));
+  if (res.events.length < LIMIT || end - start <= 1) return res.events;
+  const mid = Math.floor((start + end) / 2);
+  const [a, b] = await Promise.all([rangeEvents(start, mid), rangeEvents(mid, end)]);
+  return [...a, ...b];
+}
+
+/** Run jobs with at most `n` in flight, results in order. */
+async function pool<T>(jobs: (() => Promise<T>)[], n: number): Promise<T[]> {
+  const out: T[] = new Array(jobs.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
+    while (i < jobs.length) { const k = i++; out[k] = await jobs[k](); }
+  }));
+  return out;
+}
+
 export async function poolEvents(cursor: string | null) {
   const health = await withRetry(() => server.getHealth());
-  const filters = [{ type: "contract" as const, contractIds: [deployment.pool] }];
   const swaps: SwapEvent[] = [];
   const settles: SettleEvent[] = [];
   let next = cursor;
-  // The first read pages through the whole history before the page shows anything, so the numbers
-  // on first load are the pool's real totals, not its oldest few thousand events.
-  const LIMIT = 1000;
-  for (let page = 0; page < (cursor ? 20 : 200); page++) {
-    const res = await withRetry(() =>
-      server.getEvents(next ? { cursor: next, filters, limit: LIMIT } : { startLedger: Math.max(deployment.deployedLedger, health.oldestLedger), filters, limit: LIMIT }),
-    );
-    for (const e of res.events) {
-      const t = e.topic.map((v) => scValToNative(v));
-      const v = scValToNative(e.value) as Record<string, unknown>;
-      const base = { id: Number(t[1]), trader: String(t[2]), n: Number(v.n), ledger: e.ledger, tx: e.txHash, at: e.ledgerClosedAt };
-      if (t[0] === "swap") {
-        swaps.push({
-          ...base, a_in: Boolean(v.a_in), amount_in: BigInt(v.amount_in as bigint), amount_out: BigInt(v.amount_out as bigint),
-          fee_bps: Number(v.fee_bps), score: Number(v.score), x: BigInt((v.x as bigint) ?? 0n), hidden: BigInt(v.hidden as bigint), h2: Number(v.h2 ?? 0),
-        });
-      } else if (t[0] === "settle") {
-        settles.push({
-          ...base, pool_pnl: BigInt(v.pool_pnl as bigint), label: Number(v.label), learned: Boolean(v.learned), bias: Number(v.bias),
-          w_after: (v.w_after as number[]).map(Number),
-        });
+  const raw: RawEvent[] = [];
+  if (!cursor) {
+    // First load: the whole history, so the page shows the pool's real totals. Read it as ledger
+    // ranges in parallel instead of one page after another (about 20 s down to a few seconds),
+    // then the last few ledgers by cursor, which gives the cursor later refreshes continue from.
+    const start = Math.max(deployment.deployedLedger, health.oldestLedger);
+    const tail = Math.max(start, health.latestLedger - 120);
+    const STEP = 800;
+    const jobs: (() => Promise<RawEvent[]>)[] = [];
+    for (let l = start; l < tail; l += STEP) { const a = l, b = Math.min(tail, l + STEP); jobs.push(() => rangeEvents(a, b)); }
+    for (const part of await pool(jobs, 8)) raw.push(...part);
+    const res = await withRetry(() => server.getEvents({ startLedger: tail, filters: FILTERS(), limit: LIMIT }));
+    raw.push(...res.events);
+    next = res.cursor;
+    if (res.events.length === LIMIT) {
+      for (let page = 0; page < 20; page++) {
+        const more = await withRetry(() => server.getEvents({ cursor: next!, filters: FILTERS(), limit: LIMIT }));
+        raw.push(...more.events); next = more.cursor;
+        if (more.events.length < LIMIT) break;
       }
     }
-    next = res.cursor;
-    if (res.events.length < LIMIT) break;
+  } else {
+    for (let page = 0; page < 20; page++) {
+      const res = await withRetry(() => server.getEvents({ cursor: next!, filters: FILTERS(), limit: LIMIT }));
+      raw.push(...res.events); next = res.cursor;
+      if (res.events.length < LIMIT) break;
+    }
   }
+  // ranges can meet at a boundary ledger only once each, but dedupe by event id to be safe
+  const seen = new Set<string>();
+  decodeEvents(raw.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true))), swaps, settles);
   return { swaps, settles, cursor: next, latest: health.latestLedger };
 }
 

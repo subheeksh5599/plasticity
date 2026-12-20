@@ -21,7 +21,7 @@ export function Overview() {
 
   if (!loaded) return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Overview" description="Reading every trade on the pool from Stellar testnet. The first load takes about 20 seconds; meanwhile you can make a trade." />
+      <PageHeader title="Overview" description="Reading every trade on the pool from Stellar testnet. The first load takes a few seconds; meanwhile you can make a trade." />
       <Widget>
         <WidgetHeader title="Make a real trade in one click" />
         <div className="px-5"><FirstTrade /></div>
