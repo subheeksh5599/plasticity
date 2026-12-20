@@ -1,0 +1,182 @@
+name: release
+# Verified builds (SEP-55, https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0055.md).
+#
+# On a pushed tag like v0.2.0 (or by hand, with a tag name), build each contract once on GitHub's
+# runner, stamp the repo into the wasm (source_repo=github:<owner>/<repo>), attest each wasm with
+# GitHub's build provenance, and publish them as one GitHub release. A contract deployed from one
+# of these files shows "source verified" on stellar.expert, because the hash on chain is the hash
+# GitHub attested. A contract built anywhere else does not. Steps and caveats:
+# docs/VERIFIED-BUILD.md.
+#
+# This follows SEP-55's own example workflow rather than calling
+# stellar-expert/soroban-build-workflow, because that reusable workflow (main and v28.1.0, as of
+# Dec 2026) builds with stellar-cli 28.1.0, and soroban-sdk 30 refuses to build under a CLI older
+# than 30.0.0. It also has no input for cargo features, which pools 9 and 10 need.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_name:
+        description: "Release tag to create, e.g. v0.2.0"
+        required: true
+        type: string
+
+# SEP-55 asks for these at the top level: OIDC for the signing certificate, attestations to
+# store them, contents to create the release.
+permissions:
+  id-token: write
+  contents: write
+  attestations: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_name || github.ref_name }}
+  CLI_VERSION: "30.1.0"
+  # sha256 of stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz from the stellar-cli release
+  CLI_SHA256: 3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - name: Contract tests, including pools 9 and 10
+        run: |
+          cargo test --workspace
+          cargo test -p plasticity-pool --features surcharge surcharge_
+          cargo test -p plasticity-pool --features side side_
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - artifact: plasticity-pool8
+            package: plasticity-pool
+            features: ""
+            about: "Pool 8: the pool, default build (fee 30 + score/2)"
+          - artifact: plasticity-pool9-surcharge
+            package: plasticity-pool
+            features: surcharge
+            about: "Pool 9: the pool built with --features surcharge (fee curve)"
+          - artifact: plasticity-pool10-side
+            package: plasticity-pool
+            features: side
+            about: "Pool 10: the pool built with --features side (side-rate fee)"
+          - artifact: plasticity-guard
+            package: plasticity-guard
+            features: ""
+            about: "Guard: the fee-capped swap"
+          - artifact: plasticity-router
+            package: plasticity-router
+            features: ""
+            about: "Router over Plasticity pools"
+          - artifact: plasticity-chat
+            package: plasticity-chat
+            features: ""
+            about: "Xork: the chatbot transformer"
+    steps:
+      # No build cache in a release build: every byte comes from this checkout and the pinned tools.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - name: Install stellar-cli ${{ env.CLI_VERSION }}
+        run: |
+          curl -sSL -o stellar.tgz "https://github.com/stellar/stellar-cli/releases/download/v$CLI_VERSION/stellar-cli-$CLI_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$CLI_SHA256  stellar.tgz" | sha256sum -c -
+          sudo tar xzf stellar.tgz -C /usr/local/bin stellar
+          rm stellar.tgz
+      - name: Build ${{ matrix.artifact }}
+        env:
+          PACKAGE: ${{ matrix.package }}
+          FEATURES: ${{ matrix.features }}
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          stellar contract build --package "$PACKAGE" ${FEATURES:+--features "$FEATURES"} --optimize \
+            --meta "source_repo=github:${{ github.repository }}" --out-dir build
+          mkdir -p dist
+          cp "build/${PACKAGE//-/_}.wasm" "dist/$ARTIFACT.wasm"
+          size=$(stat -c %s "dist/$ARTIFACT.wasm")
+          test "$size" -lt 131072
+          echo "$ARTIFACT.wasm: $size bytes, sha256 $(sha256sum "dist/$ARTIFACT.wasm" | cut -d' ' -f1)"
+          stellar contract info meta --wasm "dist/$ARTIFACT.wasm"
+          { echo "### $ARTIFACT.wasm"; echo; echo "${{ matrix.about }}. $size bytes."; echo;
+            echo '```'; rustc --version; stellar --version | head -1; sha256sum "dist/$ARTIFACT.wasm"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The chatbot's release wasm still fits the instruction limit
+        if: matrix.artifact == 'plasticity-chat'
+        run: CHAT_WASM=$PWD/dist/plasticity-chat.wasm cargo test -p plasticity-chat wasm_fits_the_instruction_limit -- --nocapture
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/${{ matrix.artifact }}.wasm
+          subject-name: ${{ matrix.artifact }}.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}.wasm
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub release with every wasm and their hashes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          sha256sum ./*.wasm | sed 's| \./| |' > SHA256SUMS
+          {
+            echo "Wasm builds of Plasticity's contracts at ${GITHUB_SHA::12}, built and attested by"
+            echo "[this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) (SEP-55)."
+            echo "Deploy one of these files as it is, and stellar.expert shows the contract as source verified."
+            echo "How: docs/VERIFIED-BUILD.md."
+            echo
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } > ../notes.md
+          gh release create "$TAG" ./*.wasm SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file ../notes.md
+      - name: Tell stellar.expert about the new hashes (best effort)
+        # The same notice stellar-expert/soroban-build-workflow sends after a release. Verification
+        # itself does not depend on it: stellar.expert reads source_repo from the deployed wasm and
+        # looks up GitHub's attestation for its hash.
+        continue-on-error: true
+        run: |
+          while read -r hash file; do
+            body=$(jq -cn --arg repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --arg commitHash "$GITHUB_SHA" \
+              --arg jobId build --arg runId "$GITHUB_RUN_ID" --arg contractHash "$hash" \
+              '{repository: $repository, commitHash: $commitHash, jobId: $jobId, runId: $runId, contractHash: $contractHash}')
+            echo "$file: $body"
+            curl -sS -X POST "https://api.stellar.expert/explorer/public/contract-validation/match" \
+              -H "Content-Type: application/json" -d "$body" --max-time 15 || true
+            echo
+          done < dist/SHA256SUMS

@@ -24,8 +24,12 @@ inv() { stellar contract invoke --network $NET "$@"; }
 echo "plan: issuer, LP and ${#AGENTS[@]} agents funded by friendbot; PUSD asset + its SAC; pool wasm; seed ${SEED_XLM} XLM at Reflector's price"
 [ "${1:-}" = "--yes" ] || { echo "plan only. rerun with --yes to deploy (testnet, free)."; exit 0; }
 
-stellar contract build --package plasticity-pool ${POOL_FEATURES:+--features $POOL_FEATURES} >/dev/null   # POOL_FEATURES=side builds pool 10
-WASM=target/wasm32v1-none/release/plasticity_pool.wasm
+# WASM=path/to/release.wasm deploys that file as it is (a release artifact, docs/VERIFIED-BUILD.md);
+# otherwise build from source here.
+if [ -z "${WASM:-}" ]; then
+  stellar contract build --package plasticity-pool ${POOL_FEATURES:+--features $POOL_FEATURES} >/dev/null   # POOL_FEATURES=side builds pool 10
+  WASM=target/wasm32v1-none/release/plasticity_pool.wasm
+fi
 
 DEPLOYER=$(key deployer); ISSUER=$(key issuer); LP=$(key lp)
 for a in "${AGENTS[@]}"; do key "$a" >/dev/null; done
@@ -52,10 +56,10 @@ SEED_A=$((SEED_XLM * 10000000))
 SEED_B=$(python3 -c "print($SEED_A * $PRICE // 10**14)")
 inv --id "$POOL" --source plas-lp -- deposit --provider "$LP" --amount_a $SEED_A --amount_b $SEED_B >/dev/null
 
-python3 - "$POOL" "$XLM_SAC" "$PUSD_SAC" "$ISSUER" "$LP" "$DEPLOYED_LEDGER" "$PRICE" "$SEED_A" "$SEED_B" <<'EOF'
+python3 - "$POOL" "$XLM_SAC" "$PUSD_SAC" "$ISSUER" "$LP" "$DEPLOYED_LEDGER" "$PRICE" "$SEED_A" "$SEED_B" "$WASM" <<'EOF'
 import json, sys, hashlib, subprocess
-pool, xlm, pusd, issuer, lp, ledger, price, a, b = sys.argv[1:]
-wasm = open("target/wasm32v1-none/release/plasticity_pool.wasm", "rb").read()
+pool, xlm, pusd, issuer, lp, ledger, price, a, b, wasm_path = sys.argv[1:]
+wasm = open(wasm_path, "rb").read()
 agents = {n: subprocess.check_output(["stellar", "keys", "address", f"plas-{n}"], text=True).strip()
           for n in ["noise-1", "noise-2", "noise-3", "arb", "keeper"]}
 json.dump({
