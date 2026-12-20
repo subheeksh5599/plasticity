@@ -31,6 +31,7 @@ Plasticity: a Stellar pool whose fee is set by a neural network that learns on-c
 |---|---|
 | Live site and console | https://plasticity-alpha.vercel.app (console at `/dashboard/`) |
 | Source | https://github.com/subheeksh5599/plasticity |
+| Live checks (every 6 hours) | https://github.com/subheeksh5599/plasticity/actions/workflows/live.yml |
 | Pool contract (testnet, pool 8) | [`CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF`](https://stellar.expert/explorer/testnet/contract/CBJX6HOQPIVFCDQWM46S3M2EJ5IT4TCXOB4CDYCZPZWH35RYKLBHFSRF) |
 | Try it in two minutes | https://plasticity-alpha.vercel.app/dashboard/#/trade: passkey wallet, swap, watch it settle |
 | Passkey wallet swap | [trade #214, tx `4616e7dc…`](https://stellar.expert/explorer/testnet/tx/4616e7dc7ecb92e0b828333d1a1fee8d4e2241a5596c3164c06beee66a2c890f) |
@@ -111,7 +112,9 @@ see.
 - **Audit and refusal checks.** `npm run audit` pages every swap and settle event and replays
   every layer, score, fee and learning step with a separate implementation, then compares the
   result with the contract's `net()`. `npm run verify` triggers each reachable refusal on the
-  live contract and passes only on the exact error.
+  live contract and passes only on the exact error. Both, with `npm run verify-deployment` (each contract's
+  deployed Wasm hashed against the record), run every 6 hours on GitHub Actions against the live
+  contracts; the first run replayed 5,792 swaps and 5,764 settles and passed 14/14 deployment checks.
 - **Console (React, Vite, stellar-sdk, Smart Account Kit).** Reads the pool from testnet in the
   browser, runs the model on the contract, trades from a passkey wallet, shows each learning
   step and the AI trader's checked decisions.
