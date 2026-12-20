@@ -29,8 +29,13 @@ trades that look informed pay more. Five minutes after each trade the contract c
 again, decides whether that trader took money from the pool, and the network learns from the
 answer, in the same transaction. No server decides the fee, and nobody holds an admin key.
 
-**Who it is for.** People who provide liquidity to Stellar pools, and the teams building Stellar
-DEXs (Soroswap, Aquarius, Phoenix) who could use a learned fee instead of a flat one.
+**Who it is for.** Take Ana (an example, not a real user): a freelancer in Buenos Aires who is
+paid in USDC on Stellar and keeps her savings in dollars. She could earn on those savings by
+providing liquidity to an XLM/USDC pool, the kind of dollar-savings product people in Argentina,
+Türkiye and much of APAC reach for. In those two weeks the providers of Stellar's main XLM/USDC
+pool earned $2,499 in fees, and traders as a group took $1,997 of it back: providers kept 6 of
+every 30 bps, and Ana's share would have shrunk the same way. Plasticity is for her, and for the teams building Stellar
+DEXs (Soroswap, Aquarius, Phoenix) who could give her a learned fee instead of a flat one.
 
 ## Try it in two minutes
 
@@ -54,9 +59,16 @@ trader and visitors. Figures from the live-checks run on 20 Dec ([report](eviden
 | How much of that the higher fees charged back | **60%** (65.47 PUSD above the flat 0.30%) |
 | Ordinary traders' fee | 37 bps on average: they mostly still pay the base 30 |
 
-On real mainnet trades the network **does not beat a guess yet** (58.2% against 57.9% on four
-held-out days): on testnet our arbitrage bot is easy to spot, real flow is not.
-[Why, and what that means.](docs/RESULTS.md#real-mainnet-flow)
+**On real mainnet trades it does not work yet, and we say so up front.** Replayed on four
+held-out days of Stellar's XLM/USDC pool, the network is right 58.2% of the time against 57.9%
+for always guessing "toxic", and it charges toxic and ordinary trades about the same (38 vs 36
+bps). The main reason is the price it can see: Reflector updates every five minutes, and real
+arbitrage trades against the live exchange price within seconds. We also checked whether
+learning on chain would rescue it: it doesn't, it raises fees for everyone (59 vs 56 bps), so we
+would not deploy pool 8's settings on mainnet as they are. Until it does work, a trader can
+protect themselves with the [fee-capped swap](#build-on-it-the-network-from-another-contract):
+name the most you will pay, and the trade goes through below it or not at all.
+[The full mainnet study.](docs/RESULTS.md#real-mainnet-flow)
 
 ## Stellar tools used
 
@@ -365,6 +377,7 @@ being extended to 30 days. They only have to live until settlement, about five m
 - **The AI trader runs on our server.** Its reasoning is committed on chain, so it cannot be rewritten afterwards, but the model call itself happens off-chain at the model provider.
 - **No edge on real flow yet.** On four held-out days of mainnet trades the network is right 58.2% of the time against 57.9% for always guessing the majority, and its fees barely differ between toxic and benign trades.
 - **A five-minute oracle.** The contract can only see Reflector's price, which updates every five minutes. Real arbitrage trades against the live price, so the edge input is noisy on mainnet.
+- **No edge on mainnet yet, and learning doesn't fix that.** On four held-out days of real trades, on-chain learning pushes everyone's fee up (59 vs 56 bps for toxic and ordinary trades) instead of separating them, because the inputs carry almost no signal there ([`training/mainnet/replay_learning.py`](training/mainnet/replay_learning.py)). Pool 8's results are testnet results.
 - **Frozen layers mean a redeploy to retrain.** There is no upgrade path by design, so better hidden layers need a new pool and liquidity moved to it.
 - **The label is one price check.** On a single trade, luck and information look the same. The network learns patterns that tend to precede losses.
 - **Short runs.** The longest archived run is 45 minutes. The network was still learning when it ended; step 1 is slow by design, so one settle can't swing the fee.
