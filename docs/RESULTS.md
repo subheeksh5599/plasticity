@@ -58,6 +58,13 @@ Until the inputs carry real signal (a fresher price than a five-minute feed is t
 try), a trader can cap their own fee with the
 [fee-capped swap](../docs/INTEGRATE.md).
 
+**What did predict toxic trades in the test days was the market's direction.** On the four held-out
+days, which way a trade went (buying or selling XLM) separated toxic from benign trades far better
+than any input the network reads (area under the curve 0.78 for direction alone, against 0.39 to
+0.57 for each input). That is the trend of those four days showing through the five-minute label,
+not a skill: it flips when the market turns, so no fee should be built on it, and the network does
+not read it.
+
 What the mainnet data did change: it showed that the trader's record saturated (a bot toxic
 75% of the time looked like one toxic 40%), so pool 8 reads the trader's **toxic rate**.
 

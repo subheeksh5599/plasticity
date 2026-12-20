@@ -46,6 +46,8 @@ Open the **[live console](https://plasticity-alpha.vercel.app/dashboard/)** (Ste
 3. **[Provide liquidity](https://plasticity-alpha.vercel.app/dashboard/#/earn)**: deposit XLM and PUSD from the same passkey wallet, own a share of the pool, and watch what each trade pays you, next to what a flat 0.30% pool would have paid. Withdraw any time.
 4. **[Run the model](https://plasticity-alpha.vercel.app/dashboard/#/model)** on a trade you describe, or **[talk to Xork](https://plasticity-alpha.vercel.app/dashboard/#/ask)**, the pool's chatbot, whose simple answers come from a transformer inside a contract.
 
+Sending someone else to try it? [docs/TRY-IT.md](docs/TRY-IT.md) is the same walk-through on one page.
+
 ## What it did on the live pool
 
 Pool 8 has run since 19 Dec on testnet, with three ordinary traders, an arbitrage bot, an AI
